@@ -43,6 +43,8 @@
 
 * Introduction
 
+New to the package? Read the [[id:a625980f-1076-485e-a85c-6dedbd5606d3][user manual]] (file =reports/user_manual.org=).
+
 *MathematicaStan* is a package for interacting with [[http://mc-stan.org/interfaces/cmdstan][CmdStan]] from
 Mathematica. 
 

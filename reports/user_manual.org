@@ -1,0 +1,772 @@
+:PROPERTIES:
+:ID:       a625980f-1076-485e-a85c-6dedbd5606d3
+:END:
+#+OPTIONS: toc:2 ^:nil
+#+TITLE: MathematicaStan user manual
+#+AUTHOR: Picaud Vincent
+
+* Introduction
+
+This manual describes MathematicaStan *3.1*. It is written for someone who knows their problem and their data, but neither the package nor Stan's algorithms. It answers three questions: what to write, which option to choose, and whether the result can be trusted.
+
+Stan is a language to describe a statistical model: how the data are produced from unknown /parameters/. CmdStan is its command line version: it translates a model into a program and runs it. MathematicaStan writes the data, calls that program and reads its output back into Mathematica.
+
+The sections can be read separately. The README lists the whole interface.
+
+** What do you want to do?
+
+| Situation                                       | Solution                                     | Section                                  |
+|-------------------------------------------------+----------------------------------------------+------------------------------------------|
+| I have never used the package                   | follow a complete example                    | [[id:c53e1992-7972-47a4-8d0d-c8f2e3dbf892][First example]]                        |
+| My data are vectors, matrices or counts         | check the expected shapes                    | [[id:90bb4681-b3e6-4a76-9b6d-a097244c40b2][Preparing the data]]                    |
+| I only want the most likely values, quickly     | optimization, Laplace approximation          | [[id:0ee3ec78-e415-419d-93e3-3488284d034e][Choosing the method]]                  |
+| I want uncertainties                            | sampling                                     | [[id:0ee3ec78-e415-419d-93e3-3488284d034e][Choosing the method]]                  |
+| I want the same numbers at each run             | set the seed                                 | [[id:3e93b702-89e3-4b8b-bbc7-42301c57ea15][Run options]]                          |
+| Stan reports divergent transitions              | raise =adapt.delta=, or rewrite the model    | [[id:c73077d0-ba06-4fe4-8062-af79929be883][Checking a result]]                    |
+| I do not know if my result is right             | several chains, diagnostics, a plot          | [[id:c73077d0-ba06-4fe4-8062-af79929be883][Checking a result]]                    |
+| I want predictions for new points               | generated quantities                         | [[id:0dc9595e-0b27-4211-908a-e2a420daa623][Predictions]]                          |
+| It is too slow                                  | see what costs time                          | [[id:a8be6d4a-331a-4528-b4c5-b5355e670bca][Performance]]                          |
+| Something fails                                 | table of symptoms                            | [[id:3910dabd-d64f-4dd8-854f-7ea69a6d0704][Troubleshooting]]                      |
+
+** Vocabulary
+
+| Word       | Meaning                                                                        |
+|------------+--------------------------------------------------------------------------------|
+| parameter  | an unknown quantity of the model                                               |
+| posterior  | what is known about the parameters once the data are seen                      |
+| draw       | one possible value of all the parameters, taken from the posterior             |
+| chain      | a sequence of draws produced by one run of the sampler                         |
+| warmup     | the first iterations of a chain, used to tune the sampler, not kept            |
+| divergence | a warning that the sampler failed to follow the posterior somewhere            |
+| R-hat      | compares the chains with each other, close to 1 when they agree                |
+| ESS        | effective sample size: how many independent draws the chain is worth           |
+
+* Installation
+
+First install [[http://mc-stan.org/interfaces/cmdstan][CmdStan]] and build it (=make build= in its directory). Then install the package, either with *File->Install* on =CmdStan.m= or as a paclet, as described in the README.
+
+Tell the package where CmdStan is, once: the directory is remembered.
+
+#+BEGIN_SRC mathematica :eval never
+<<CmdStan`
+SetCmdStanDirectory["~/ExternalSoftware/cmdstan-2.38.0"]
+#+END_SRC
+
+** Display helpers of this manual
+
+These two functions are *not* part of the package. The manual uses them to print tables and to save its figures. Copy them if you want to run the examples.
+
+#+BEGIN_SRC mathematica :eval never
+<<CmdStan`
+printTable[header_,rows_]:=Module[{line},
+  line[cells_]:="| "<>StringRiffle[cells," | "]<>" |";
+  Print[line[header]];
+  Print["|"<>StringRiffle[Table["---",{Length[header]}],"+"]<>"|"];
+  Do[Print[line[ToString/@row]],{row,rows}]];
+(* three significant digits, without scientific notation *)
+num[x_]:=ToString[NumberForm[N[x],3,ExponentFunction->(Null&)]];
+(* three decimals, for R-hat *)
+dec[x_]:=ToString[NumberForm[N[x],{6,3}]];
+saveFig[name_,fig_]:=Export[FileNameJoin[{figureDir,name<>".png"}],fig];
+#+END_SRC
+
+In the figures, *black* is the truth used to simulate the data, *red* the data, and *blue* the result of Stan.
+
+* First example
+:PROPERTIES:
+:ID:       c53e1992-7972-47a4-8d0d-c8f2e3dbf892
+:END:
+
+*The problem.* A quantity decreases with time: a drug concentration, a temperature, the light of a fluorescent sample. It was measured with noise, and we want its initial value and its decay rate, with uncertainties.
+
+*The idea.* We write how the measurements are produced, =y = a exp(-k t) + noise=, and ask Stan which values of =a=, =k= and of the noise level =sigma= are compatible with the data.
+
+** The data
+
+We simulate them, so that the truth is known: =a = 5=, =k = 0.35=, =sigma = 0.3=. The seed makes the data the same at each run.
+
+#+BEGIN_SRC mathematica :eval never
+SeedRandom[1];
+truth=<|"a"->5,"k"->0.35,"sigma"->0.3|>;
+n=25;
+t=N[Subdivide[0,10,n-1]];
+y=truth["a"] Exp[-truth["k"] t]+RandomVariate[NormalDistribution[0,truth["sigma"]],n];
+dataPlot=ListPlot[Transpose[{t,y}],PlotStyle->Red];
+truthPlot=Plot[truth["a"] Exp[-truth["k"] x],{x,0,10},PlotStyle->Black,PlotRange->All];
+saveFig["data",Show[truthPlot,dataPlot,Frame->True,FrameLabel->{"t","y"},ImageSize->400]];
+#+END_SRC
+
+[[file:figures/data.png]]
+
+** The model
+
+A Stan program declares the data it receives, the unknown parameters, and how the data depend on them. =<lower=0>= states that a parameter is positive. The two lines with =normal(0,10)= are /priors/: what we believe before seeing the data, here only that =a= and =sigma= are not huge.
+
+#+BEGIN_SRC mathematica :eval never
+decayCode="
+data {
+  int<lower=1> n;
+  vector[n] t;
+  vector[n] y;
+}
+parameters {
+  real<lower=0> a;
+  real<lower=0> k;
+  real<lower=0> sigma;
+}
+model {
+  a ~ normal(0, 10);
+  k ~ normal(0, 1);
+  sigma ~ normal(0, 10);
+  y ~ normal(a * exp(-k * t), sigma);
+}
+";
+decayFile=ExportStanCode["decay.stan",decayCode];
+decayExe=CompileStanCode[decayFile,StanVerbose->False];
+Print[decayExe];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+Stan code changed...
+~/my_project/decay
+#+END_EXAMPLE
+
+Compiling takes a while. It is done again only when the model changes.
+
+** Run and read
+
+The data are given as an association whose keys are the names of the =data= block. =ExportStanData= writes them next to the program, where =RunStan= looks for them.
+
+#+BEGIN_SRC mathematica :eval never
+ExportStanData[decayExe,<|"n"->n,"t"->t,"y"->y|>];
+options=SetStanOption[SampleDefaultOptions,"random.seed",1];
+fit=ImportStanResult[RunStan[decayExe,options,StanVerbose->False]];
+rows=Table[
+  With[{draws=GetStanResult[fit,p]},
+    {p,num[truth[p]],num[Mean[draws]],num[StandardDeviation[draws]],
+     num[Quantile[draws,0.05]]<>" to "<>num[Quantile[draws,0.95]]}],
+  {p,{"a","k","sigma"}}];
+printTable[{"parameter","truth","mean","standard deviation","90% interval"},rows];
+#+END_SRC
+
+| parameter | truth | mean | standard deviation | 90% interval |
+|---+---+---+---+---|
+| a | 5. | 5.22 | 0.188 | 4.91 to 5.53 |
+| k | 0.35 | 0.355 | 0.0187 | 0.325 to 0.386 |
+| sigma | 0.3 | 0.267 | 0.0433 | 0.208 to 0.337 |
+
+For each parameter, =GetStanResult= returns the list of its draws, here 1000. The mean is the estimate, the standard deviation and the interval are its uncertainty. The interval contains the parameter with probability 0.9, according to the model and the data.
+
+** The figure
+
+Each draw gives one curve. At each time, the 5% and 95% quantiles of these curves give a band.
+
+#+BEGIN_SRC mathematica :eval never
+grid=Subdivide[0.,10.,100];
+curves=MapThread[#1 Exp[-#2 grid]&,{GetStanResult[fit,"a"],GetStanResult[fit,"k"]}];
+band[q_]:=Transpose[{grid,Quantile[#,q]&/@Transpose[curves]}];
+fitPlot=ListLinePlot[{band[0.05],band[0.95],Transpose[{grid,Mean[curves]}]},
+  Filling->{1->{2}},PlotStyle->{Lighter[Blue],Lighter[Blue],Blue}];
+saveFig["fit",Show[fitPlot,truthPlot,dataPlot,Frame->True,FrameLabel->{"t","y"},ImageSize->400]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+CmdStan::unsupportedData:
+   Cannot export variable "ragged"
+    : only real numbers and regular arrays of real numbers are supported.
+
+CmdStan::unsupportedData:
+   Cannot export variable "flag"
+    : only real numbers and regular arrays of real numbers are supported.
+#+END_EXAMPLE
+
+[[file:figures/fit.png]]
+
+*What to remember.* The band is the uncertainty on the /curve/, not on the measurements: most points do not have to lie inside it, because each one also carries the noise =sigma=.
+
+*Settings to start with:* the default sampling options, a fixed seed, and four chains as soon as the result matters (see [[id:c73077d0-ba06-4fe4-8062-af79929be883][Checking a result]]).
+
+* Preparing the data
+:PROPERTIES:
+:ID:       90bb4681-b3e6-4a76-9b6d-a097244c40b2
+:END:
+
+The keys of the association must be the names of the =data= block, and each value must have the declared shape.
+
+| Stan declaration    | Mathematica value                      |
+|---------------------+----------------------------------------|
+| =int n;=            | an integer: =25=, not =25.=            |
+| =real s;=           | a number                               |
+| =vector[n] y;=      | a list of =n= numbers                  |
+| =array[n] int c;=   | a list of =n= integers                 |
+| =matrix[n,m] x;=    | a list of =n= rows of length =m=       |
+| =array[p] vector[m]= | a list of =p= lists of length =m=     |
+
+=ExportStanData= writes a JSON file. Here is what it looks like for a matrix with 2 rows and 3 columns:
+
+#+BEGIN_SRC mathematica :eval never
+file=ExportStanData["example",<|"n"->2,"x"->{{1,2,3},{4,5,6}},"s"->0.5|>];
+Print[ReadString[file]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+{"n": 2,
+ "x": [[1, 2, 3], [4, 5, 6]],
+ "s": 0.5}
+#+END_EXAMPLE
+
+*The easiest mistake: columns instead of rows.* If =x1=, =x2=, =x3= are the three predictors of a regression, ={x1,x2,x3}= is a matrix whose /rows/ are the predictors. Stan expects one row per observation: write =Transpose[{x1,x2,x3}]=.
+
+Only real numbers and rectangular arrays of real numbers can be exported. Anything else is refused, and nothing is written:
+
+#+BEGIN_SRC mathematica :eval never
+ExportStanData["refused",<|"ragged"->{{1,2},{3}}|>]//Print;
+ExportStanData["refused",<|"flag"->True|>]//Print;
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+$Failed
+$Failed
+#+END_EXAMPLE
+
+Write =Boole[flag]= for a boolean. Missing values (=Missing[]=) must be removed or modeled.
+
+* Choosing the method
+:PROPERTIES:
+:ID:       0ee3ec78-e415-419d-93e3-3488284d034e
+:END:
+
+| Options                    | What you get                                  | When to use it                                |
+|----------------------------+-----------------------------------------------+-----------------------------------------------|
+| =SampleDefaultOptions=      | draws from the posterior                      | by default: it is the reference               |
+| =OptimizeDefaultOptions=    | one point, the most likely values             | a quick answer without uncertainty            |
+| =LaplaceDefaultOptions=     | draws from a normal approximation at the mode | cheap uncertainties, roughly normal posterior |
+| =VariationalDefaultOptions= | draws from a fitted normal distribution       | large models, approximate answer              |
+| =PathfinderDefaultOptions=  | draws from approximations along the optimization path | large models, starting points         |
+
+On the model of the [[id:c53e1992-7972-47a4-8d0d-c8f2e3dbf892][first example]] we run all five and compare the rate =k=. The Laplace approximation needs the mode first, computed with =method.jacobian= set to =True=.
+
+#+BEGIN_SRC mathematica :eval never
+run[opt_,name_]:=RunStan[decayExe,
+  SetStanOption[SetStanOption[opt,"random.seed",1],"output.file",name<>".csv"],StanVerbose->False];
+mode=run[SetStanOption[OptimizeDefaultOptions,"method.jacobian",True],"mode"];
+results=<|
+  "sample"->fit,
+  "optimize"->ImportStanResult[run[OptimizeDefaultOptions,"optimize"]],
+  "laplace"->ImportStanResult[run[SetStanOption[LaplaceDefaultOptions,"method.mode",mode],"laplace"]],
+  "variational"->ImportStanResult[run[VariationalDefaultOptions,"variational"]],
+  "pathfinder"->ImportStanResult[run[PathfinderDefaultOptions,"pathfinder"]]|>;
+printTable[{"method","draws","mean of k","standard deviation of k"},
+  KeyValueMap[Function[{name,r},With[{k=GetStanResult[r,"k"]},
+    {name,Length[k],num[Mean[k]],If[Length[k]>1,num[StandardDeviation[k]],"none"]}]],results]];
+names={"sample","laplace","variational","pathfinder"};
+colors={Blue,Darker[Green],Orange,Purple};
+saveFig["methods",Show[
+  SmoothHistogram[GetStanResult[results[#],"k"]&/@names,PlotStyle->colors,
+    PlotLegends->names,Frame->True,FrameLabel->{"k","density"},PlotRange->{{0.2,0.55},All},ImageSize->400],
+  Graphics[{Black,Dashed,InfiniteLine[{truth["k"],0},{0,1}]}]]];
+#+END_SRC
+
+| method | draws | mean of k | standard deviation of k |
+|---+---+---+---|
+| sample | 1000 | 0.355 | 0.0187 |
+| optimize | 1 | 0.353 | none |
+| laplace | 1000 | 0.354 | 0.0171 |
+| variational | 1000 | 0.354 | 0.0135 |
+| pathfinder | 1000 | 0.353 | 0.0192 |
+
+[[file:figures/methods.png]]
+
+*What to remember.* On a small, well behaved problem like this one, the methods agree. They stop agreeing when the posterior is skewed or has a funnel shape, and only sampling says so, through its diagnostics. Each output file is given its own name here: by default =optimize=, =sample=, =variational= and =pathfinder= all write =decay.csv= and each run erases the previous one.
+
+* Run options
+:PROPERTIES:
+:ID:       3e93b702-89e3-4b8b-bbc7-42301c57ea15
+:END:
+
+=SetStanOption[options,name,value]= returns new options, the original ones are unchanged. Levels are separated by dots. =method.= starts the options of the method.
+
+| Option                                        | Default | When to change it                          |
+|-----------------------------------------------+---------+--------------------------------------------|
+| =random.seed=                                 | random  | always, to reproduce a result              |
+| =method.num_samples=                          | 1000    | the estimates vary too much between runs   |
+| =method.num_warmup=                           | 1000    | rarely                                     |
+| =method.adapt.delta=                          | 0.8     | divergences                                |
+| =method.algorithm=hmc.engine=nuts.max_depth=  | 10      | "maximum tree depth" warnings              |
+| =method.save_warmup=                          | off     | to look at the warmup                      |
+| =init=                                        | 2       | initialization failures                    |
+| =output.file=                                 | model name | to keep several results                 |
+| =data.file=                                   | model name | several data sets for one model         |
+
+The options are shown as the command line that CmdStan will receive:
+
+#+BEGIN_SRC mathematica :eval never
+opt=SetStanOption[SampleDefaultOptions,"random.seed",1];
+opt=SetStanOption[opt,"method.num_samples",2000];
+opt=SetStanOption[opt,"method.adapt.delta",0.95];
+Print[ToString[opt]];
+Print[GetStanOption[opt,"method.num_samples"]];
+Print[ToString[RemoveStanOption[opt,"method.adapt.delta"]]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+method=sample num_samples=2000 adapt delta=0.95 random seed=1
+2000
+method=sample num_samples=2000 random seed=1
+#+END_EXAMPLE
+
+In a notebook, evaluating =opt= displays this line.
+
+** Seed and number of draws
+
+*The problem.* The results change from one run to the other. *The idea.* The sampler is random: the seed fixes it, and more draws reduce the variation.
+
+#+BEGIN_SRC mathematica :eval never
+meanK[seed_,draws_]:=Mean[GetStanResult[ImportStanResult[RunStan[decayExe,
+  SetStanOption[SetStanOption[SetStanOption[SampleDefaultOptions,"random.seed",seed],
+    "method.num_samples",draws],"output.file","seed.csv"],StanVerbose->False]],"k"]];
+sizes={50,1000,10000};
+values=Table[meanK[seed,size],{size,sizes},{seed,1,10}];
+printTable[{"draws","smallest mean of k","largest mean of k"},
+  Table[{sizes[[i]],NumberForm[Min[values[[i]]],4],NumberForm[Max[values[[i]]],4]},{i,3}]];
+saveFig["seeds",ListPlot[Table[{Log10[sizes[[i]]],v},{i,3},{v,values[[i]]}]//Flatten[#,1]&,
+  Frame->True,FrameLabel->{"log10(number of draws)","mean of k, ten seeds"},
+  PlotStyle->Blue,PlotRange->All,ImageSize->400]];
+Print[meanK[3,1000]===meanK[3,1000]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+| draws | smallest mean of k | largest mean of k |
+|---+---+---|
+| 50 | 0.3477 | 0.3558 |
+| 1000 | 0.3535 | 0.3557 |
+| 10000 | 0.3544 | 0.355 |
+True
+#+END_EXAMPLE
+
+[[file:figures/seeds.png]]
+
+*What to remember.* The same seed gives the same draws (for a given CmdStan version and machine). Differences between seeds are the Monte Carlo error: they shrink with the number of draws, and are small compared with the uncertainty on =k= itself (first table). Do not pick a seed because it gives a nicer result.
+
+** Too short a warmup
+
+*The problem.* To save time the warmup is shortened. *The idea.* The sampler is not tuned yet: the draws are not reliable, although the program ends without error.
+
+#+BEGIN_SRC mathematica :eval never
+chainsOf[exe_,opt_,name_]:=ImportStanResult[RunStanChains[exe,
+  SetStanOption[SetStanOption[opt,"random.seed",1],"output.file",name<>".csv"],4,StanVerbose->False]];
+short=chainsOf[decayExe,SetStanOption[SampleDefaultOptions,"method.num_warmup",10],"short"];
+long=chainsOf[decayExe,SampleDefaultOptions,"long"];
+printTable[{"warmup","mean of k","R-hat of k"},
+  Table[{r[[1]],num[Mean[GetStanResult[r[[2]],"k"]]],dec[StanSummary[r[[2]]]["k"]["R_hat"]]},
+    {r,{{10,short},{1000,long}}}]];
+trace[r_,label_]:=ListLinePlot[Partition[GetStanResult[r,"k"],1000],PlotRange->{All,{0,1}},
+  Frame->True,PlotLabel->label,FrameLabel->{"iteration","k"},ImageSize->350];
+saveFig["warmup",GraphicsRow[{trace[short,"warmup 10"],trace[long,"warmup 1000"]},ImageSize->750]];
+#+END_SRC
+
+| warmup | mean of k | R-hat of k |
+|---+---+---|
+| 10 | 0.354 | 1.057 |
+| 1000 | 0.355 | 1.002 |
+
+[[file:figures/warmup.png]]
+
+*What to remember.* With 10 iterations of warmup the mean of =k= still looks right: only R-hat says that the chains do not agree. An R-hat above 1.01 means: do not use these draws. In the figure the four chains are drawn one over the other; good chains look like the same noise around the same level. Here the flat segments are moments where a chain stays stuck.
+
+** Saving the warmup
+
+With =method.save_warmup= the warmup iterations are written too. The package keeps them apart: they are not part of the draws.
+
+#+BEGIN_SRC mathematica :eval never
+warm=ImportStanResult[run[SetStanOption[SampleDefaultOptions,"method.save_warmup",True],"warm"]];
+warmup=First[warm]["internal"]["warmup"]["k"];
+draws=GetStanResult[warm,"k"];
+Print[{Length[warmup],Length[draws]}];
+saveFig["save_warmup",ListLinePlot[Join[warmup,draws],PlotRange->All,Frame->True,
+  FrameLabel->{"iteration","k"},Epilog->{Dashed,InfiniteLine[{Length[warmup],0},{0,1}]},ImageSize->500]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+{1000, 1000}
+#+END_EXAMPLE
+
+[[file:figures/save_warmup.png]]
+
+* Reading the results
+
+A result holds the /parameters/ and the /meta/ variables: the ones whose name ends with =__= describe the run itself.
+
+#+BEGIN_SRC mathematica :eval never
+Print[StanResultKeys[fit]];
+Print[StanResultMetaKeys[fit]];
+Print[Mean[GetStanResultMeta[fit,"accept_stat__"]]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+{a, k, sigma}
+{lp__, accept_stat__, stepsize__, treedepth__, n_leapfrog__, divergent__, energy__}
+0.94304480471
+#+END_EXAMPLE
+
+For arrays, Stan names the elements =theta.1=, =theta.2=, and =m.1.2= for a matrix. Ask for the element or for the whole array. With a function as first argument, it is applied to the draws of each element.
+
+#+BEGIN_SRC mathematica :eval never
+arrayExe=CompileStanCode[ExportStanCode["arrays.stan","
+parameters { vector[3] v; matrix[2,2] m; }
+model { v ~ normal(0,1); to_vector(m) ~ normal(0,1); }"],StanVerbose->False];
+arrays=ImportStanResult[RunStan[arrayExe,options,StanVerbose->False]];
+Print[StanResultKeys[arrays]];
+Print[StanResultReducedKeys[arrays]];
+Print[Dimensions[GetStanResult[arrays,"v"]]];
+Print[Dimensions[GetStanResult[arrays,"m"]]];
+Print[GetStanResult[Mean,arrays,"m"]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+Stan code changed...
+{v.1, v.2, v.3, m.1.1, m.2.1, m.1.2, m.2.2}
+{v, m}
+{3, 1000}
+{2, 2, 1000}
+{{-0.01952726867357, 0.027259960125600002}, {-0.015948198239620005, -0.013105186605200004}}
+#+END_EXAMPLE
+
+=GetStanResult[arrays,"v"]= is a list of 3 lists of 1000 draws: the first index is the element, the last one the draw.
+
+=StanSummary= gives the usual statistics of every variable, computed by CmdStan. =Dataset= shows them as a table.
+
+#+BEGIN_SRC mathematica :eval never
+summary=StanSummary[long];
+columns={"Mean","StdDev","5%","95%","ESS_bulk","R_hat"};
+printTable[Prepend[columns,"variable"],
+  Table[Join[{p},num/@Lookup[summary[p],{"Mean","StdDev","5%","95%"}],
+    {Round[summary[p]["ESS_bulk"]],dec[summary[p]["R_hat"]]}],{p,{"a","k","sigma"}}]];
+#+END_SRC
+
+| variable | Mean | StdDev | 5% | 95% | ESS_bulk | R_hat |
+|---+---+---+---+---+---+---|
+| a | 5.22 | 0.184 | 4.92 | 5.52 | 2301 | 1.001 |
+| k | 0.355 | 0.019 | 0.325 | 0.386 | 2092 | 1.002 |
+| sigma | 0.267 | 0.0438 | 0.207 | 0.346 | 2266 | 1.002 |
+
+The columns depend on the CmdStan version (these are the ones of 2.38).
+
+* Checking a result
+:PROPERTIES:
+:ID:       c73077d0-ba06-4fe4-8062-af79929be883
+:END:
+
+From the quickest check to the safest one:
+
+| Check                                   | How                                   | Bad sign                        |
+|-----------------------------------------+---------------------------------------+---------------------------------|
+| the program ended                       | no message                            | =CmdStan::stanRunFailed=        |
+| sampler warnings                        | =StanDiagnose=                        | divergences                     |
+| the chains agree                        | =RunStanChains=, =StanSummary=        | R-hat above 1.01                |
+| enough independent draws                | =ESS_bulk= and =ESS_tail=             | below 400 for four chains       |
+| the model looks like the data           | plot them together                    | a structure left in the data    |
+| the method recovers a known truth       | run on simulated data                 | truth far outside the intervals |
+
+The two thresholds are the ones recommended by [[https://doi.org/10.1214/20-BA1221][Vehtari et al. (2021)]].
+
+** Divergences
+
+*The problem.* Eight schools each report the effect of a coaching program, with a standard error. We estimate the common mean =mu=, the spread =tau= between schools and the effect =theta= of each school. *The idea of the trap:* when =tau= is small, the schools' effects are squeezed around =mu=, and the sampler cannot follow this narrow region. It ends normally, but its results are biased.
+
+Two remedies: smaller steps (=adapt.delta= closer to 1), or a model written so that the sampler sees an easier shape, here =theta = mu + tau * eta= with =eta= standard normal.
+
+#+BEGIN_SRC mathematica :eval never
+schools=<|"J"->8,"y"->{28,8,-3,7,-1,1,18,12},"sigma"->{15,10,16,11,9,11,10,18}|>;
+data="data { int J; vector[J] y; vector<lower=0>[J] sigma; }\n";
+centeredCode=data<>"parameters { real mu; real<lower=0> tau; vector[J] theta; }
+model { mu ~ normal(0,5); tau ~ cauchy(0,5); theta ~ normal(mu,tau); y ~ normal(theta,sigma); }";
+otherCode=data<>"parameters { real mu; real<lower=0> tau; vector[J] eta; }
+transformed parameters { vector[J] theta = mu + tau * eta; }
+model { mu ~ normal(0,5); tau ~ cauchy(0,5); eta ~ std_normal(); y ~ normal(theta,sigma); }";
+build[name_,code_]:=Module[{exe},
+  exe=CompileStanCode[ExportStanCode[name<>".stan",code],StanVerbose->False];
+  ExportStanData[exe,schools];
+  exe];
+centeredExe=build["centered",centeredCode];
+otherExe=build["non_centered",otherCode];
+runs={
+  {"centered",chainsOf[centeredExe,SampleDefaultOptions,"c"]},
+  {"centered, delta 0.99",chainsOf[centeredExe,SetStanOption[SampleDefaultOptions,"method.adapt.delta",0.99],"c99"]},
+  {"non centered",chainsOf[otherExe,SampleDefaultOptions,"nc"]}};
+printTable[{"model","divergences","R-hat of tau","ESS of tau","mean of tau"},
+  Table[With[{s=StanSummary[r[[2]]]["tau"]},
+    {r[[1]],Total[GetStanResultMeta[r[[2]],"divergent__"]],dec[s["R_hat"]],Round[s["ESS_bulk"]],num[s["Mean"]]}],{r,runs}]];
+funnel[r_]:=ListPlot[Transpose[{GetStanResult[r[[2]],"theta.1"],Log[GetStanResult[r[[2]],"tau"]]}],
+  PlotRange->{{-20,40},{-5,4}},Frame->True,PlotLabel->r[[1]],FrameLabel->{"theta[1]","log(tau)"},
+  PlotStyle->Blue,ImageSize->260];
+saveFig["funnel",GraphicsRow[funnel/@runs,ImageSize->800]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+Stan code changed...
+Stan code changed...
+| model | divergences | R-hat of tau | ESS of tau | mean of tau |
+|---+---+---+---+---|
+| centered | 47 | 1.015 | 218 | 4.3 |
+| centered, delta 0.99 | 18 | 1.065 | 48 | 3.57 |
+| non centered | 1 | 1.001 | 2252 | 3.63 |
+#+END_EXAMPLE
+
+[[file:figures/funnel.png]]
+
+*What to remember.* The bottom of the funnel (small =tau=) is where the centered model has trouble. With =delta= 0.99 there are fewer divergences, but R-hat and ESS are /worse/ than before: fewer warnings do not mean a better result. Rewriting the model is the real remedy here (one divergence is left in 4000 draws). The report of CmdStan says the same in words:
+
+#+BEGIN_SRC mathematica :eval never
+report=StanDiagnose[runs[[1,2]],StanVerbose->False];
+Print[StringTrim[StringDrop[report,First[First[StringPosition[report,"Checking"]]]-1]]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+Checking sampler transitions treedepth.
+Treedepth satisfactory for all transitions.
+
+Checking sampler transitions for divergences.
+47 of 4000 (1.18%) transitions ended with a divergence.
+These divergent transitions indicate that HMC is not fully able to explore the posterior distribution.
+Try increasing adapt delta closer to 1.
+If this doesn't remove all divergences, try to reparameterize the model.
+
+Checking E-BFMI - sampler transitions HMC potential energy.
+The E-BFMI, 0.26, is below the nominal threshold of 0.30 which suggests that HMC may have trouble exploring the target distribution.
+If possible, try to reparameterize the model.
+
+Rank-normalized split effective sample size satisfactory for all parameters.
+
+Rank-normalized split R-hat values satisfactory for all parameters.
+
+Processing complete.
+#+END_EXAMPLE
+
+** Plot the model against the data
+
+A converged sampler says nothing about the model itself. Here the decay model is fitted to data that do not go to zero, =y = 5 exp(-0.35 t) + 1.5 + noise=.
+
+#+BEGIN_SRC mathematica :eval never
+SeedRandom[2];
+offsetY=5 Exp[-0.35 t]+1.5+RandomVariate[NormalDistribution[0,0.3],n];
+ExportStanData["offset.data.json",<|"n"->n,"t"->t,"y"->offsetY|>];
+wrong=chainsOf[decayExe,SetStanOption[SampleDefaultOptions,"data.file","offset.data.json"],"wrong"];
+s=StanSummary[wrong];
+printTable[{"parameter","truth","mean","R-hat"},
+  Table[{p[[1]],p[[2]],num[s[p[[1]]]["Mean"]],dec[s[p[[1]]]["R_hat"]]},{p,{{"a",5},{"k",0.35},{"sigma",0.3}}}]];
+model=Mean[GetStanResult[wrong,"a"]] Exp[-Mean[GetStanResult[wrong,"k"]] x];
+residuals=offsetY-(model/.x->#&/@t);
+saveFig["wrong_model",GraphicsRow[{
+  Show[Plot[model,{x,0,10},PlotStyle->Blue,PlotRange->{0,7}],ListPlot[Transpose[{t,offsetY}],PlotStyle->Red],
+    Frame->True,FrameLabel->{"t","y"},PlotLabel->"data and fit"],
+  ListPlot[Transpose[{t,residuals}],PlotStyle->Red,Frame->True,FrameLabel->{"t","y - fit"},
+    PlotLabel->"residuals",PlotRange->All]},ImageSize->750]];
+#+END_SRC
+
+| parameter | truth | mean | R-hat |
+|---+---+---+---|
+| a | 5 | 5.89 | 1.001 |
+| k | 0.35 | 0.169 | 1.000 |
+| sigma | 0.3 | 0.421 | 1.003 |
+
+[[file:figures/wrong_model.png]]
+
+*What to remember.* R-hat is perfect and the parameters are wrong. Only the figure shows it: the residuals follow a curve instead of scattering around zero.
+
+* Predictions
+:PROPERTIES:
+:ID:       0dc9595e-0b27-4211-908a-e2a420daa623
+:END:
+
+*The problem.* What will be measured at times 12, 15 and 20? *The idea.* A =generated quantities= block computes, for each draw, a simulated measurement. Its spread contains both the uncertainty on the parameters and the noise.
+
+It can be run afterwards, on the draws of an existing sampling run, with =GenerateQuantitiesDefaultOptions=. The second program repeats the declarations of the fitted model and adds the block.
+
+#+BEGIN_SRC mathematica :eval never
+predictCode="
+data { int<lower=1> m; vector[m] tNew; }
+parameters { real<lower=0> a; real<lower=0> k; real<lower=0> sigma; }
+generated quantities {
+  array[m] real yNew = normal_rng(a * exp(-k * tNew), sigma);
+}";
+predictExe=CompileStanCode[ExportStanCode["predict.stan",predictCode],StanVerbose->False];
+ExportStanData[predictExe,<|"m"->3,"tNew"->{12,15,20}|>];
+samples=run[SampleDefaultOptions,"samples"];
+prediction=ImportStanResult[RunStan[predictExe,
+  SetStanOption[GenerateQuantitiesDefaultOptions,"method.fitted_params",samples],StanVerbose->False]];
+q=GetStanResult[prediction,"yNew"];
+printTable[{"time","mean","5%","95%"},
+  Table[{{12,15,20}[[i]],num[Mean[q[[i]]]],num[Quantile[q[[i]],0.05]],num[Quantile[q[[i]],0.95]]},{i,3}]];
+times={12,15,20};
+intervals=Table[Line[{{times[[i]],Quantile[q[[i]],0.05]},{times[[i]],Quantile[q[[i]],0.95]}}],{i,3}];
+saveFig["prediction",Show[fitPlot,dataPlot,
+  Graphics[{Blue,Thick,intervals,PointSize[0.02],Point[Transpose[{times,Mean/@q}]]}],
+  PlotRange->{{0,21},{-1,6}},Frame->True,FrameLabel->{"t","y"},ImageSize->500]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+Stan code changed...
+| time | mean | 5% | 95% |
+|---+---+---+---|
+| 12 | 0.061 | -0.38 | 0.471 |
+| 15 | 0.0308 | -0.38 | 0.471 |
+| 20 | 0.00941 | -0.445 | 0.456 |
+#+END_EXAMPLE
+
+[[file:figures/prediction.png]]
+
+*What to remember.* A prediction interval of a measurement is never narrower than the noise, even where the curve is almost certain. With several chains, run this once per output file: =RunStanChains= would give the same =fitted_params= file to every chain.
+
+* Several data sets
+
+A compiled model can be reused: give each data set and each result its own file.
+
+#+BEGIN_SRC mathematica :eval never
+fitSet[i_]:=Module[{dataFile,opt},
+  SeedRandom[10+i];
+  dataFile=ExportStanData["set"<>ToString[i]<>".data.json",
+    <|"n"->n,"t"->t,"y"->5 Exp[-0.1 i t]+RandomVariate[NormalDistribution[0,0.3],n]|>];
+  opt=SetStanOption[SetStanOption[options,"data.file",dataFile],"output.file","set"<>ToString[i]<>".csv"];
+  ImportStanResult[RunStan[decayExe,opt,StanVerbose->False]]];
+sets=Table[fitSet[i],{i,4}];
+printTable[{"set","true k","mean of k","standard deviation"},
+  Table[With[{k=GetStanResult[sets[[i]],"k"]},{i,num[0.1 i],num[Mean[k]],num[StandardDeviation[k]]}],{i,4}]];
+saveFig["sets",BoxWhiskerChart[GetStanResult[#,"k"]&/@sets,ChartLabels->{1,2,3,4},ChartStyle->Blue,
+  Frame->True,FrameLabel->{"data set","k"},ImageSize->400]];
+#+END_SRC
+
+| set | true k | mean of k | standard deviation |
+|---+---+---+---|
+| 1 | 0.1 | 0.0985 | 0.00788 |
+| 2 | 0.2 | 0.204 | 0.0102 |
+| 3 | 0.3 | 0.316 | 0.0271 |
+| 4 | 0.4 | 0.454 | 0.0257 |
+
+[[file:figures/sets.png]]
+
+*What to remember.* The estimates follow the true values, but not exactly. For the fourth set the truth, 0.4, is about two standard deviations below the estimate and outside the 90% interval: with one interval in ten missing its target on average, this happens.
+
+* Performance
+:PROPERTIES:
+:ID:       a8be6d4a-331a-4528-b4c5-b5355e670bca
+:END:
+
+Three things cost time: compiling the model (once), sampling, and reading the files. The figures below are those of one machine, they only give orders of magnitude.
+
+#+BEGIN_SRC mathematica :eval never
+bigCode="data { int n; vector[n] x; vector[n] y; }
+parameters { real a; real b; real<lower=0> s; }
+model { for (i in 1:n) y[i] ~ normal(a + b * x[i], s); }";
+compileTime=First[AbsoluteTiming[
+  bigExe=CompileStanCode[ExportStanCode["big_"<>CreateUUID["m"]<>".stan",bigCode],StanVerbose->False];]];
+SeedRandom[3];
+big=10000;bx=RandomReal[{0,1},big];
+bigData=<|"n"->big,"x"->bx,"y"->1+2 bx+RandomVariate[NormalDistribution[],big]|>;
+ExportStanData[bigExe,bigData];
+(* the same model with a vectorized statement *)
+vectorExe=CompileStanCode[ExportStanCode["vectorized.stan",
+  StringReplace[bigCode,"for (i in 1:n) y[i] ~ normal(a + b * x[i], s);"->"y ~ normal(a + b * x, s);"]],StanVerbose->False];
+ExportStanData[vectorExe,bigData];
+time[m_]:=First[AbsoluteTiming[files=RunStanChains[bigExe,options,4,StanVerbose->False,"MaxProcesses"->m];]];
+one=time[1];four=time[4];
+vectorized=First[AbsoluteTiming[RunStanChains[vectorExe,options,4,StanVerbose->False];]];
+readTime=First[AbsoluteTiming[ImportStanResult[files];]];
+printTable[{"step","seconds"},{{"compile",num[compileTime]},{"4 chains, one at a time",num[one]},
+  {"4 chains, 4 at a time",num[four]},{"4 chains, vectorized model",num[vectorized]},{"read the 4 files",num[readTime]}}];
+saveFig["performance",BarChart[{compileTime,one,four,vectorized,readTime},
+  ChartLabels->{"compile","1 at a time","4 at a time","vectorized","read"},ChartStyle->Blue,
+  Frame->True,FrameLabel->{None,"seconds"},ImageSize->500]];
+#+END_SRC
+
+#+BEGIN_EXAMPLE
+Stan code changed...
+Stan code changed...
+| step | seconds |
+|---+---|
+| compile | 5.87 |
+| 4 chains, one at a time | 40.8 |
+| 4 chains, 4 at a time | 13.6 |
+| 4 chains, vectorized model | 5.27 |
+| read the 4 files | 0.0571 |
+
+CmdStan::missingKey: There is no variable "K" in the Stan result.
+#+END_EXAMPLE
+
+[[file:figures/performance.png]]
+
+*What to remember.* Run the chains in parallel (the default of =RunStanChains=). The model itself matters most: the vectorized statement =y ~ normal(a + b * x, s)= is faster than the loop used above to make the run last. Use =StanVerbose->False= in loops, and =StanSummary= rather than your own loops over large results.
+
+* Troubleshooting
+:PROPERTIES:
+:ID:       3910dabd-d64f-4dd8-854f-7ea69a6d0704
+:END:
+
+| Symptom                                   | Likely cause                                   | Remedy                                             |
+|-------------------------------------------+------------------------------------------------+----------------------------------------------------|
+| =CmdStan::cmdStanDirectoryNotDefined=      | the directory is unknown or was moved          | =SetCmdStanDirectory[dir]=                          |
+| =CmdStan::compilationFailed=               | error in the Stan program                      | read the printed lines, they give the line number   |
+| =CmdStan::pathWithSpace=                   | =make= does not accept spaces                  | work in a directory without spaces                  |
+| =CmdStan::stanExeNotFound=                 | the model was not compiled, or compilation failed | =CompileStanCode=                                 |
+| =CmdStan::stanRunFailed=, "mismatch in dimension" | the data do not have the declared shape | [[id:90bb4681-b3e6-4a76-9b6d-a097244c40b2][Preparing the data]]                                |
+| =CmdStan::stanRunFailed=, "Initialization failed" | no valid starting point found           | declare the constraints, or set =init= (number or JSON file) |
+| =CmdStan::stanRunFailed=, "mistyped or misplaced" | wrong option name                       | [[id:3e93b702-89e3-4b8b-bbc7-42301c57ea15][Run options]]                                             |
+| =CmdStan::stanDataFileNotFound=            | wrong =data.file=                              | give the path returned by =ExportStanData=          |
+| =CmdStan::unsupportedData=                 | ragged array, string, boolean, missing value   | [[id:90bb4681-b3e6-4a76-9b6d-a097244c40b2][Preparing the data]]                                |
+| =CmdStan::missingKey=                      | wrong variable name                            | =StanResultKeys=                                    |
+| =CmdStan::outputOverwritesInput=           | output file equal to =mode= or =fitted_params= | choose another =output.file=                        |
+| results of an earlier run                 | the same output file was written again         | one =output.file= per run                           |
+| the run uses old data                     | the default data file of an earlier run is still there | call =ExportStanData= again                  |
+
+The most frequent failures and what is printed. A missing semicolon gives =CmdStan::compilationFailed=, and among the printed lines:
+
+#+BEGIN_EXAMPLE
+Syntax error in '.../syntax.stan', line 1, column 20 to column 21, parsing error:
+Ill-formed declaration. Expected ";" after variable declaration.
+#+END_EXAMPLE
+
+Data whose size does not match the declaration (=n= says 25, =t= has 2 elements) give =CmdStan::stanRunFailed= and:
+
+#+BEGIN_EXAMPLE
+Exception: mismatch in dimension declared and found in context; processing stage=data initialization;
+variable name=t; position=0; dims declared=(25); dims found=(2)
+#+END_EXAMPLE
+
+A misspelled option gives =CmdStan::stanRunFailed= and:
+
+#+BEGIN_EXAMPLE
+num_sample=10 is either mistyped or misplaced.
+Failed to parse command arguments, cannot run model.
+#+END_EXAMPLE
+
+A wrong variable name:
+
+#+BEGIN_SRC mathematica :eval never
+GetStanResult[fit,"K"];
+#+END_SRC
+
+* Limitations
+
+- Only real numbers and rectangular arrays can be given as data: no tuples, no complex numbers.
+- =RunStan= and =RunStanChains= block Mathematica until the runs are finished. There is no progress display during the run.
+- =StanSummary= and =StanDiagnose= are for sampling results only, and read the output files again: the files must still exist.
+- =generate_quantities= over several chains needs one call per file.
+- The package was tried with Mathematica 11.2 under Linux, and CmdStan 2.35.0 and 2.38.0. Windows, macOS and other versions of Mathematica are not tested.
+
+* Cheat sheet
+
+#+BEGIN_SRC mathematica :eval never
+<<CmdStan`
+SetDirectory["my_project"];                       (* no space in the path *)
+
+stanFile = ExportStanCode["model.stan", code];
+exe      = CompileStanCode[stanFile];
+ExportStanData[exe, <|"n" -> n, "y" -> y|>];
+
+options = SetStanOption[SampleDefaultOptions, "random.seed", 1];
+result  = ImportStanResult[RunStanChains[exe, options, 4]];
+
+StanDiagnose[result];                             (* warnings first *)
+Dataset[StanSummary[result]]                      (* then the numbers *)
+draws = GetStanResult[result, "theta"];           (* then the draws *)
+#+END_SRC
