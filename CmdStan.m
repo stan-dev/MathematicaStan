@@ -549,7 +549,7 @@ varNameAsString[data_Association]:=
 (*Import routine*)
 
 
-ImportStanResult::usage="ImportStanResult[outputCSV_?StringQ] import csv stan output file and return a StanResult structure.";
+ImportStanResult::usage="ImportStanResult[outputCSV_?StringQ] import csv stan output file and return a StanResult structure. Warmup iterations (save_warmup option) are not part of the draws, they are stored in result[[1]][\"internal\"][\"warmup\"].";
 
 (* CmdStan writes "nan", "inf" and "-inf", which Import leaves as strings *)
 specialValue["nan" | "-nan"] := Indeterminate;
@@ -561,8 +561,26 @@ specialValue[x_] := x;
 commentRowQ[row_List] := StringQ[First[row]] && StringStartsQ[First[row], "#"];
 
 
+(* Value of an option as written by CmdStan in the header comments, "#   name = value (Default)" *)
+commentOption[comments_List, name_String, default_String] :=
+        Module[{found},
+               found = Flatten[StringCases[First /@ comments,
+                                           RegularExpression["^#\\s*" <> name <> " = (\\S+)"] -> "$1"]];
+               If[found === {}, default, First[found]]
+        ];
+
+
+(* Number of rows used by the saved warmup iterations, 0 if they are not saved *)
+warmupRowCount[comments_List] :=
+        If[MemberQ[{"true", "1"}, commentOption[comments, "save_warmup", "false"]],
+           Ceiling[ToExpression[commentOption[comments, "num_warmup", "1000"]] /
+                   ToExpression[commentOption[comments, "thin", "1"]]],
+           0
+        ];
+
+
 ImportStanResult[outputCSV_?StringQ]:=
-        Module[{rows,comments,table,header,draws,variationalQ,variationalMean,columns,output},
+        Module[{rows,comments,table,header,draws,variationalQ,variationalMean,warmupCount,warmup,columns,output},
                If[!CheckFileNameExtensionQ[outputCSV,"csv"],Return[$Failed]];
                If[!FileExistsQ[outputCSV],Message[CmdStan::stanOutputFileNotFound,outputCSV];Return[$Failed];];
 
@@ -581,6 +599,14 @@ ImportStanResult[outputCSV_?StringQ]:=
                   variationalMean=First[draws];
                   draws=Rest[draws]];
 
+               (* Warmup iterations are not draws from the posterior distribution *)
+               warmupCount=warmupRowCount[comments];
+               If[warmupCount>0,
+                  If[Length[draws]<=warmupCount,
+                     Message[CmdStan::stanOutputFileInvalid,outputCSV];Return[$Failed]];
+                  warmup=Take[draws,warmupCount];
+                  draws=Drop[draws,warmupCount]];
+
                columns=Thread[header->Transpose[draws]];
                output=<||>;
                output["filename"]=outputCSV;
@@ -592,6 +618,8 @@ ImportStanResult[outputCSV_?StringQ]:=
                                     "comments"->StringRiffle[StringJoin@@@Map[ToString,comments,{2}],"\n"]|>;
                If[variationalQ,
                   output["internal"]=Append[output["internal"],"variational_mean"->AssociationThread[header,variationalMean]]];
+               If[warmupCount>0,
+                  output["internal"]=Append[output["internal"],"warmup"->AssociationThread[header,Transpose[warmup]]]];
 
                StanResult[output]
         ];

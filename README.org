@@ -59,6 +59,7 @@ It should work under *MacOS* and also under *Windows*.
 
 *Bug fixes*
 
+- Warmup iterations saved with the =save_warmup= option are no longer mixed with the draws. They are stored in ="internal"= under ="warmup"=.
 - =RunStan= no longer requires a data file for a model without data.
 - =ImportStanResult= no longer drops the draws whose =lp__= value is written without decimal point.
 - Variational inference: the first row of the CSV file (the mean of the approximation) is no longer counted as a draw. It is stored in ="internal"= under ="variational_mean"=.
@@ -66,6 +67,10 @@ It should work under *MacOS* and also under *Windows*.
 - =SetCmdStanDirectory= is taken into account at once, and =StanOptionExistsQ= is now defined.
 - Option values and option order, file names with several dots, missing executable.
 - The unit tests use the =CmdStan.m= file of the repository.
+
+*Examples*
+
+- New [[file:examples/README.org][demonstration examples]]: eight schools, change point detection and robust regression. They replace the old examples.
 
 *** 2024-08-13
 
@@ -372,12 +377,13 @@ stanResultFile = RunStan[stanExeFile, optimizeOptions,StanVerbose->False]
 sampling you must use
 
 #+BEGIN_SRC mathematica :eval never
-RunStan[stanExeFile, variationalOptions]
+RunStan[stanExeFile, SetStanOption[variationalOptions, "output.file", FileNameJoin[{Directory[], "variational.csv"}]]]
 #+END_SRC
 or
 #+BEGIN_SRC mathematica :eval never
-RunStan[stanExeFile, sampleOptions]
+RunStan[stanExeFile, SetStanOption[sampleOptions, "output.file", FileNameJoin[{Directory[], "sample.csv"}]]]
 #+END_SRC
+(the output file is renamed so that the optimization result is not overwritten)
 
 *Note*: option management will be detailed later in this tutorial.
 
@@ -410,7 +416,7 @@ which prints:
 #+BEGIN_EXAMPLE
 {-32.5169}
 {0.0181461}
-{2.07447}
+{2.07448}
 {3.08284}
 #+END_EXAMPLE
 

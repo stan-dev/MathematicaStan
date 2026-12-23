@@ -107,10 +107,6 @@ doTest[CompileStanCode[stanCodeFileName,StanVerbose->True],exePath["bernoulli"]]
 (*StanOptions*)
 
 
-(* ::Text:: *)
-(*A Revoir: GetStanOptionVariational et StanOptionVariational redondant + utiliser une Association TODO*)
-
-
 
 
 ?GetStanOption
@@ -403,6 +399,23 @@ CompileStanCode[testPath["nodata.stan"],StanVerbose->False];
 doTest[RunStan[testPath["nodata.stan"],OptimizeDefaultOptions,StanVerbose->False],testPath["nodata.csv"]];
 (* a data file given by the option must exist *)
 doTest[RunStan[testPath["nodata.stan"],SetStanOption[OptimizeDefaultOptions,"data.file",testPath["none.data.json"]],StanVerbose->False],$Failed];
+
+
+(* ::Subchapter:: *)
+(*Warmup iterations are kept apart from the draws*)
+
+
+res=importText["warmup.csv","# num_samples = 2\n# num_warmup = 3\n# save_warmup = true\n# thin = 2\nlp__,a\n1,10\n2,20\n# Adaptation terminated\n3,30\n"];
+doTest[GetStanResult[res,"a"],{30}];
+doTest[First[res]["internal"]["warmup"]["a"],{10,20}];
+(* a file stopped during warmup has no draws *)
+doTest[importText["only_warmup.csv","# num_warmup = 2\n# save_warmup = 1\nlp__,a\n1,10\n"],$Failed];
+
+(* real output, with thinning: ceiling(20/3) draws and ceiling(30/3) warmup iterations *)
+opt=SetStanOption[SetStanOption[SampleDefaultOptions,"method.num_samples",20],"method.num_warmup",30];
+opt=SetStanOption[SetStanOption[opt,"method.save_warmup",True],"method.thin",3];
+res=ImportStanResult[RunStan[testPath["nodata.stan"],opt,StanVerbose->False]];
+doTest[{Length[GetStanResult[res,"x"]],Length[First[res]["internal"]["warmup"]["x"]]},{7,10}];
 
 
 (* ::Chapter:: *)
