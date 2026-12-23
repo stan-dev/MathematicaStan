@@ -438,6 +438,38 @@ doTest[status,"message"];
 doTest[StringContainsQ[StringJoin@@Flatten[printed],"log(0)"],True];
 
 
+(* ::Subchapter:: *)
+(*Several chains, summary and diagnostics*)
+
+
+ExportStanCode[testPath["chains.stan"],"parameters { real x; vector[2] theta; } model { x ~ normal(0,1); theta ~ normal(3,1); }"];
+CompileStanCode[testPath["chains.stan"],StanVerbose->False];
+opt=SetStanOption[SampleDefaultOptions,"random.seed",2024];
+files=RunStanChains[testPath["chains.stan"],opt,3,StanVerbose->False];
+doTest[files,testPath["chains_"<>#<>".csv"]&/@{"1","2","3"}];
+res=ImportStanResult[files];
+doTest[Length[GetStanResult[res,"x"]],3000];
+(* each chain has its own id, hence its own draws *)
+chainX=GetStanResult[ImportStanResult[#],"x"]&/@files;
+doTest[{GetStanResult[res,"x"]===Join@@chainX,Length[DeleteDuplicates[chainX]]},{True,3}];
+
+(* the output file name of the options is numbered too *)
+doTest[RunStanChains[testPath["chains.stan"],SetStanOption[opt,"output.file",testPath["other.csv"]],2,StanVerbose->False],
+       {testPath["other_1.csv"],testPath["other_2.csv"]}];
+
+(* stansummary writes 10 digits, the mean computed here is compared with that accuracy *)
+summary=StanSummary[res];
+doTest[SubsetQ[Keys[summary],{"lp__","x","theta.1","theta.2"}],True];
+doTest[Abs[summary["theta.2"]["Mean"]-Mean[GetStanResult[res,"theta.2"]]]<10^-6,True];
+doTest[StringContainsQ[StanDiagnose[res,StanVerbose->False],"divergen"],True];
+(* a single chain *)
+doTest[KeyExistsQ[StanSummary[ImportStanResult[First[files]]],"x"],True];
+
+doTest[Quiet[StanSummary[ImportStanResult[RunStan[testPath["chains.stan"],OptimizeDefaultOptions,StanVerbose->False]]]],$Failed];
+doTest[Check[ImportStanResult[{First[files],testPath["nodata.csv"]}],"message",CmdStan::incompatibleChains],"message"];
+doTest[Quiet[RunStanChains[testPath["badinit.stan"],SampleDefaultOptions,2,StanVerbose->False]],$Failed];
+
+
 (* ::Chapter:: *)
 (*Results*)
 

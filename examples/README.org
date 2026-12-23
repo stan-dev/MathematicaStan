@@ -18,11 +18,12 @@ its figure next to the script.
 ** Eight schools: diagnosing a hierarchical model
 
 [[file:eight_schools/eight_schools.wls][eight_schools/eight_schools.wls]] runs four chains of a hierarchical
-model, computes R-hat and counts the divergent transitions, then
+model, reads R-hat and the divergent transitions, then
 compares the centered and non-centered parameterizations.
 
-Features shown: several chains (="id"= and ="output.file"= options),
-sampler diagnostics with =GetStanResultMeta=, array parameters.
+Features shown: several chains with =RunStanChains=, sampler diagnostics
+with =StanSummary=, =StanDiagnose= and =GetStanResultMeta=, array
+parameters.
 
 [[file:eight_schools/funnel.png]]
 

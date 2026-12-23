@@ -34,6 +34,7 @@
   - [[#exporting-data][Exporting data]]
   - [[#run-stan-hmc-sampling][Run Stan, HMC sampling]]
   - [[#load-the-csv-result-file-1][Load the CSV result file]]
+- [[#several-chains-summary-and-diagnostics][Several chains, summary and diagnostics]]
 - [[#unit-tests][Unit tests]]
 
 * Introduction
@@ -69,6 +70,11 @@ It should work under *macOS* and also under *Windows*.
 - A failed compilation or run emits a message, and the end of the CmdStan output is printed even with =StanVerbose -> False=.
 - Asking for a missing variable emits a message.
 - The unit tests use the =CmdStan.m= file of the repository.
+
+*New functions*
+
+- =RunStanChains= runs several chains in parallel, =ImportStanResult= accepts the list of their output files.
+- =StanSummary= and =StanDiagnose= run the =stansummary= and =diagnose= tools of CmdStan.
 
 *Examples*
 
@@ -198,11 +204,13 @@ This package defines these functions (and symbols):
 ?CmdStan`*
 #+END_SRC
 
-| CmdStan             | GetStanOption          | RemoveStanOption     | StanOptionExistsQ  | StanResultReducedKeys     |
-| CompileStanCode     | GetStanResult          | RunStan              | StanOptions        | StanResultReducedMetaKeys |
-| ExportStanCode      | GetStanResultMeta      | SampleDefaultOptions | StanResult         | StanVerbose               |
-| ExportStanData      | ImportStanResult       | SetCmdStanDirectory  | StanResultKeys     | VariationalDefaultOptions |
-| GetCmdStanDirectory | OptimizeDefaultOptions | SetStanOption        | StanResultMetaKeys | $CmdStanConfigurationFile |
+| CmdStan             | OptimizeDefaultOptions | SetStanOption      | StanResultMetaKeys        |
+| CompileStanCode     | RemoveStanOption       | StanDiagnose       | StanResultReducedKeys     |
+| ExportStanCode      | RunStan                | StanOptionExistsQ  | StanResultReducedMetaKeys |
+| ExportStanData      | RunStanChains          | StanOptions        | StanSummary               |
+| GetCmdStanDirectory | SampleDefaultOptions   | StanResult         | StanVerbose               |
+| GetStanOption       | SetCmdStanDirectory    | StanResultKeys     | VariationalDefaultOptions |
+| GetStanResult       | ImportStanResult       | GetStanResultMeta  | $CmdStanConfigurationFile |
 
 For this tutorial we use a simple [[https://mc-stan.org/docs/2_19/stan-users-guide/linear-regression.html][linear regression]] example, and we will work in a temporary location:
 
@@ -1042,6 +1050,28 @@ which prints
 0.0226067
 {2.8976, 0.0226067, 0.0120422}
 #+END_EXAMPLE
+* Several chains, summary and diagnostics
+
+Checking that the sampler has converged requires several chains. =RunStanChains= runs them in parallel, with the ids 1 to =n=, and returns the list of their output files. With the model of the second tutorial:
+
+#+BEGIN_SRC mathematica :eval never
+files = RunStanChains[stanExeFile, sampleOptions, 4, StanVerbose -> False];
+chains = ImportStanResult[files];
+#+END_SRC
+
+The draws of the chains are concatenated, so =GetStanResult= works as with a single chain.
+
+=StanSummary= and =StanDiagnose= run the =stansummary= and =diagnose= tools of CmdStan on the output files:
+
+#+BEGIN_SRC mathematica :eval never
+summary = StanSummary[chains];
+Dataset[summary]            (* all the variables, as a table *)
+summary["alpha"]["R_hat"]   (* one value *)
+StanDiagnose[chains];       (* prints the report *)
+#+END_SRC
+
+The columns of the summary depend on the CmdStan version.
+
 * Unit tests
 You can run [[file:tests/CmdStan_test.wl]] to check that everything works
 as expected.

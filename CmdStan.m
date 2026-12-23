@@ -35,6 +35,10 @@ CmdStan::pathWithSpace="Make does not support spaces in path: \"`1`\".";
 CmdStan::compilationFailed="Compilation failed with exit code `1`, see the printed output.";
 CmdStan::stanRunFailed="Stan run failed with exit code `1`, see the printed output.";
 CmdStan::missingKey="There is no variable \"`1`\" in the Stan result.";
+CmdStan::incompatibleChains="The output files do not hold the same variables.";
+CmdStan::notSampling="Summary and diagnostics require the result of HMC sampling.";
+CmdStan::toolNotFound="CmdStan tool \"`1`\" not found, run \"make build\" in the CmdStan directory.";
+CmdStan::toolFailed="`1` failed with exit code `2`, see the printed output.";
 
 
 (* ::Subchapter:: *)
@@ -73,6 +77,7 @@ ExportStanData;
 
 
 RunStan;
+RunStanChains;
 
 
 StanResult;
@@ -87,6 +92,10 @@ StanResultKeys;
 StanResultMetaKeys;
 StanResultReducedKeys;
 StanResultReducedMetaKeys;
+
+
+StanSummary;
+StanDiagnose;
 
 
 (* ::Chapter:: *)
@@ -500,19 +509,15 @@ completeStanOptionWithOutputFileName[stanFileName_String, stanOption_StanOptions
 (*Stan Run*)
 
 
-RunStan::usage="RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] runs Stan.";
-
-Options[RunStan] = {StanVerbose -> True};
-
-RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
-        Module[{pathExecFileName, dataFileName, mutableOption, command, verbose, runprocessResult },
-               (* Generate Executable file name (absolute path) 
-                *)
+(* Command line of a run, and the output file it writes.
+ * Data file: the one given by the option, which must exist, otherwise the default one, only if
+ * it exists (a model may have no data) *)
+prepareRun[stanFileName_String, stanOption_StanOptions, processId_Integer] :=
+        Module[{pathExecFileName, dataFileName, mutableOption},
+               (* Generate Executable file name (absolute path) *)
                pathExecFileName = generateStanExecFileName[stanFileName];
                If[!FileExistsQ[pathExecFileName], Message[CmdStan::stanExeNotFound, pathExecFileName]; Return[$Failed]];
-               
-               (* Data file: the one given by the option, which must exist, otherwise the
-                * default one, only if it exists (a model may have no data) *)
+
                mutableOption = stanOption;
                dataFileName = GetStanOption[stanOption,"data.file"];
                If[dataFileName === $Failed,
@@ -520,13 +525,24 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
                      mutableOption = completeStanOptionWithDataFileName[pathExecFileName, stanOption]],
                   If[!FileExistsQ[dataFileName], Message[CmdStan::stanDataFileNotFound, dataFileName]; Return[$Failed]]
                ];
-               
-               (* Generate output file name *)
-               mutableOption = completeStanOptionWithOutputFileName[stanFileName, mutableOption, 0]; (* 0 means -> only ONE output (sequential) *)
-               
-               (* Extract stanOptions and compute! *)
-               command = {pathExecFileName};
-               command = Join[command,stanOptionToArgumentList[First[mutableOption]]];
+
+               (* Generate output file name, processId 0 means that there is only one output *)
+               mutableOption = completeStanOptionWithOutputFileName[stanFileName, mutableOption, processId];
+
+               {Prepend[stanOptionToArgumentList[First[mutableOption]], pathExecFileName],
+                GetStanOption[mutableOption,"output.file"]}
+        ];
+
+
+RunStan::usage="RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] runs Stan.";
+
+Options[RunStan] = {StanVerbose -> True};
+
+RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
+        Module[{run, command, outputFileName, verbose, runprocessResult },
+               run = prepareRun[stanFileName, stanOption, 0]; (* 0 means -> only ONE output (sequential) *)
+               If[run === $Failed, Return[$Failed]];
+               {command, outputFileName} = run;
                
                verbose = OptionValue[StanVerbose];
                If[verbose, Print["Running: ", StringRiffle[command, " "]]];
@@ -534,9 +550,75 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
                If[verbose, Print[runprocessResult["StandardOutput"]]];
                
                If[runprocessResult["ExitCode"] == 0,
-                  GetStanOption[mutableOption,"output.file"],
+                  outputFileName,
                   printFailure[runprocessResult, verbose];
                   Message[CmdStan::stanRunFailed, runprocessResult["ExitCode"]];
+                  $Failed
+               ]
+        ];
+
+
+(* ::Subchapter:: *)
+(*Several chains*)
+
+
+RunStanChains::usage="RunStanChains[stanFileName_String, stanOption_StanOptions, nChains_Integer, opts] runs nChains chains in parallel, with ids 1 to nChains, and returns the list of their output files. The id is appended to the output file name. Default option: {StanVerbose -> True}";
+
+Options[RunStanChains] = {StanVerbose -> True};
+
+
+(* The option of one chain: its own id and its own output file *)
+chainOption[stanOption_StanOptions, id_Integer] :=
+        Module[{opt, outputFileName},
+               opt = SetStanOption[stanOption, "id", id];
+               outputFileName = GetStanOption[stanOption, "output.file"];
+               If[outputFileName === $Failed,
+                  opt,
+                  SetStanOption[opt, "output.file",
+                                getDirectoryFileNameWithoutExt[outputFileName] <> "_" <> ToString[id] <> ".csv"]]
+        ];
+
+
+(* The pipes must be emptied while the processes run, otherwise a talkative process blocks *)
+readAvailable[process_, stream_String] :=
+        With[{text = ReadString[ProcessConnection[process, stream], EndOfBuffer]},
+             If[StringQ[text], text, ""]
+        ];
+
+
+runProcesses[commands_List] :=
+        Module[{processes, output, error, drain, running},
+               processes = StartProcess /@ commands;
+               output = error = ConstantArray["", Length[commands]];
+               drain := Do[output[[i]] = output[[i]] <> readAvailable[processes[[i]], "StandardOutput"];
+                           error[[i]] = error[[i]] <> readAvailable[processes[[i]], "StandardError"],
+                           {i, Length[processes]}];
+               running := AnyTrue[processes, ProcessStatus[#] === "Running" &];
+               While[running, drain; Pause[0.05]];
+               drain;
+               Table[<|"ExitCode" -> ProcessInformation[processes[[i]], "ExitCode"],
+                       "StandardOutput" -> output[[i]],
+                       "StandardError" -> error[[i]]|>,
+                     {i, Length[processes]}]
+        ];
+
+
+RunStanChains[stanFileName_String, stanOption_StanOptions, nChains_Integer?Positive, opts : OptionsPattern[]] :=
+        Module[{runs, commands, results, verbose, failed},
+               runs = Table[prepareRun[stanFileName, chainOption[stanOption, id], id], {id, nChains}];
+               If[MemberQ[runs, $Failed], Return[$Failed]];
+               commands = runs[[All, 1]];
+
+               verbose = OptionValue[StanVerbose];
+               If[verbose, Scan[Print["Running: ", StringRiffle[#, " "]] &, commands]];
+               results = runProcesses[commands];
+               If[verbose, Scan[Print[#["StandardOutput"]] &, results]];
+
+               failed = Select[results, #["ExitCode"] =!= 0 &];
+               If[failed === {},
+                  runs[[All, 2]],
+                  printFailure[First[failed], verbose];
+                  Message[CmdStan::stanRunFailed, First[failed]["ExitCode"]];
                   $Failed
                ]
         ];
@@ -576,7 +658,7 @@ varNameAsString[data_Association]:=
 (*Import routine*)
 
 
-ImportStanResult::usage="ImportStanResult[outputCSV_?StringQ] imports a Stan CSV output file and returns a StanResult structure. Warmup iterations (save_warmup option) are not part of the draws; they are stored in result[[1]][\"internal\"][\"warmup\"].";
+ImportStanResult::usage="ImportStanResult[outputCSV_?StringQ] imports a Stan CSV output file and returns a StanResult structure. ImportStanResult[{outputCSV1, outputCSV2, ...}] gathers several chains, their draws are concatenated. Warmup iterations (save_warmup option) are not part of the draws; they are stored in result[[1]][\"internal\"][\"warmup\"].";
 
 (* CmdStan writes "nan", "inf" and "-inf", which Import leaves as strings *)
 specialValue["nan" | "-nan"] := Indeterminate;
@@ -649,6 +731,29 @@ ImportStanResult[outputCSV_?StringQ]:=
                   output["internal"]=Append[output["internal"],"warmup"->AssociationThread[header,Transpose[warmup]]]];
 
                StanResult[output]
+        ];
+
+
+(* Several chains: their draws are concatenated, what is specific to a chain is kept in
+ * "internal"->"chain_internals" *)
+ImportStanResult[outputCSVs : {__String}] :=
+        Module[{results, data, first, join, internal},
+               results = ImportStanResult /@ outputCSVs;
+               If[!MatchQ[results, {__StanResult}], Return[$Failed]];
+               data = First /@ results;
+               first = First[data];
+               If[!SameQ @@ (Keys[#["parameter"]] & /@ data) || !SameQ @@ (Keys[#["meta"]] & /@ data),
+                  Message[CmdStan::incompatibleChains]; Return[$Failed]];
+               join[key_String] := AssociationMap[Function[name, Join @@ (#[key][name] & /@ data)], Keys[first[key]]];
+               internal = <|"pretty_print_parameter" -> first["internal"]["pretty_print_parameter"],
+                            "pretty_print_meta" -> first["internal"]["pretty_print_meta"],
+                            "comments" -> first["internal"]["comments"],
+                            "filenames" -> outputCSVs,
+                            "chain_internals" -> (#["internal"] & /@ data)|>;
+               StanResult[<|"filename" -> StringRiffle[outputCSVs, ", "],
+                            "meta" -> join["meta"],
+                            "parameter" -> join["parameter"],
+                            "internal" -> internal|>]
         ];
 
 
@@ -740,6 +845,66 @@ StanResultReducedMetaKeys[result_StanResult]:=stanResultReducedKeys[result,"meta
 
 (* ::Subsection:: *)
 (*With extra function*)
+
+
+(* ::Chapter:: *)
+(*Summary and diagnostics*)
+
+
+(* ::Text:: *)
+(*The statistics are the ones of CmdStan: its stansummary and diagnose tools read the output files of the result.*)
+
+
+(* Runs a CmdStan tool on the output files of a sampling result *)
+runCmdStanTool[tool_String, arguments_List, result_StanResult] :=
+        Module[{cmdStanDirectory, path, files, missing, process},
+               If[!KeyExistsQ[First[result]["meta"], "divergent__"], Message[CmdStan::notSampling]; Return[$Failed]];
+               files = Lookup[First[result]["internal"], "filenames", {First[result]["filename"]}];
+               missing = Select[files, !FileExistsQ[#] &];
+               If[missing =!= {}, Message[CmdStan::stanOutputFileNotFound, First[missing]]; Return[$Failed]];
+               cmdStanDirectory = GetCmdStanDirectory[];
+               If[cmdStanDirectory === $Failed, Return[$Failed]];
+               path = FileNameJoin[{ExpandFileName[cmdStanDirectory], "bin",
+                                    tool <> If[$OperatingSystem == "Windows", ".exe", ""]}];
+               If[!FileExistsQ[path], Message[CmdStan::toolNotFound, path]; Return[$Failed]];
+               process = RunProcess[Join[{path}, arguments, files]];
+               If[process["ExitCode"] =!= 0,
+                  Print[process["StandardOutput"]];
+                  Print[process["StandardError"]];
+                  Message[CmdStan::toolFailed, tool, process["ExitCode"]];
+                  Return[$Failed]];
+               process["StandardOutput"]
+        ];
+
+
+(* stansummary writes "theta[1,2]" for the variable named "theta.1.2" in the output files *)
+summaryName[name_String] := StringReplace[name, {"[" -> ".", "," -> ".", "]" -> ""}];
+
+
+StanSummary::usage="StanSummary[result_StanResult] runs the CmdStan stansummary tool on the output files of a sampling result and returns, for each variable, an association with its columns (Mean, StdDev, R_hat, ...; they depend on the CmdStan version). Use Dataset[StanSummary[result]] to get a table.";
+
+StanSummary[result_StanResult] :=
+        Module[{csvFileName, output, rows, header},
+               csvFileName = FileNameJoin[{$TemporaryDirectory, "stansummary_" <> CreateUUID[] <> ".csv"}];
+               output = runCmdStanTool["stansummary", {"--sig_figs=10", "--csv_filename=" <> csvFileName}, result];
+               If[output === $Failed, Return[$Failed]];
+               rows = Select[DeleteCases[Import[csvFileName, "CSV"], {} | {""}], !commentRowQ[#] &];
+               DeleteFile[csvFileName];
+               header = Rest[First[rows]];
+               Association[Map[summaryName[First[#]] -> AssociationThread[header, specialValue /@ Rest[#]] &, Rest[rows]]]
+        ];
+
+
+StanDiagnose::usage="StanDiagnose[result_StanResult, opts] runs the CmdStan diagnose tool on the output files of a sampling result and returns its report. Default option: {StanVerbose -> True}, which also prints it.";
+
+Options[StanDiagnose] = {StanVerbose -> True};
+
+StanDiagnose[result_StanResult, opts : OptionsPattern[]] :=
+        Module[{report},
+               report = runCmdStanTool["diagnose", {}, result];
+               If[report =!= $Failed && OptionValue[StanVerbose], Print[report]];
+               report
+        ];
 
 
 End[]; (* Private *)

@@ -85,27 +85,7 @@ schools=<|"J"->8,
 
 
 (* ::Text:: *)
-(*Each chain has its own "id" (random number stream) and its own output file.*)
-
-
-runChains[exe_,nChains_]:=
-	Table[
-		Module[{opt},
-		       opt=SetStanOption[SampleDefaultOptions,"random.seed",2024];
-		       opt=SetStanOption[opt,"id",chain];
-		       opt=SetStanOption[opt,"output.file",exe<>"_"<>ToString[chain]<>".csv"];
-		       ImportStanResult[RunStan[exe,opt,StanVerbose->False]]
-		],
-		{chain,nChains}];
-
-
-(* Gelman-Rubin statistic of a list of chains (close to 1 when the chains agree) *)
-rHat[chains_]:=
-	Module[{n=Length[First[chains]],within,between},
-	       within=Mean[Variance/@chains];
-	       between=n Variance[Mean/@chains];
-	       Sqrt[((n-1)/n within+between/n)/within]
-	];
+(*RunStanChains runs the chains in parallel, each with its own "id" (random number stream) and output file.*)
 
 
 fit[name_,code_]:=
@@ -113,7 +93,7 @@ fit[name_,code_]:=
 	       stanFile=ExportStanCode[name<>".stan",code];
 	       exe=CompileStanCode[stanFile,StanVerbose->False];
 	       ExportStanData[exe,schools];
-	       runChains[exe,4]
+	       ImportStanResult[RunStanChains[exe,SetStanOption[SampleDefaultOptions,"random.seed",2024],4,StanVerbose->False]]
 	];
 
 
@@ -125,20 +105,23 @@ nonCentered=fit["non_centered",nonCenteredCode];
 (*Diagnostics*)
 
 
-(* Values of a parameter, all chains together *)
-pooled[chains_,name_]:=Join@@(GetStanResult[#,name]&/@chains);
+(* ::Text:: *)
+(*StanSummary and StanDiagnose use the stansummary and diagnose tools of CmdStan.*)
 
 
-report[label_,chains_]:=
+report[label_,result_]:=
 	Print[label,
-	      ": divergent transitions = ",Total[Join@@(GetStanResultMeta[#,"divergent__"]&/@chains)],
-	      ", R-hat(tau) = ",rHat[GetStanResult[#,"tau"]&/@chains],
-	      ", mean(mu) = ",Mean[pooled[chains,"mu"]],
-	      ", mean(tau) = ",Mean[pooled[chains,"tau"]]];
+	      ": divergent transitions = ",Total[GetStanResultMeta[result,"divergent__"]],
+	      ", R-hat(tau) = ",StanSummary[result]["tau"]["R_hat"],
+	      ", mean(mu) = ",GetStanResult[Mean,result,"mu"],
+	      ", mean(tau) = ",GetStanResult[Mean,result,"tau"]];
 
 
 report["centered    ",centered];
 report["non-centered",nonCentered];
+
+
+StanDiagnose[centered];
 
 
 (* ::Chapter:: *)
@@ -149,8 +132,8 @@ report["non-centered",nonCentered];
 (*Small values of tau (bottom of the plot) are the region the centered version has trouble reaching.*)
 
 
-funnel[chains_,label_]:=
-	ListPlot[Transpose[{pooled[chains,"theta.1"],Log[pooled[chains,"tau"]]}],
+funnel[result_,label_]:=
+	ListPlot[Transpose[{GetStanResult[result,"theta.1"],Log[GetStanResult[result,"tau"]]}],
 		 PlotRange->{{-20,40},{-5,4}},Frame->True,PlotLabel->label,
 		 FrameLabel->{"theta[1]","log(tau)"},ImageSize->350];
 
@@ -169,7 +152,7 @@ Export[FileNameJoin[{exampleDir,"funnel.png"}],funnelPlot];
 (*Posterior means and 90% intervals: the estimates are shrunk toward the common mean.*)
 
 
-theta=Map[Join@@#&,Transpose[GetStanResult[#,"theta"]&/@nonCentered]];
+theta=GetStanResult[nonCentered,"theta"];
 intervals=Quantile[#,{0.05,0.95}]&/@theta;
 
 
