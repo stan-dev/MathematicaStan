@@ -45,12 +45,12 @@ doTest[FileExistsQ@$CmdStanConfigurationFile,True];
 
 doTest[CmdStan`Private`generateStanExecFileName[testPath["bernoulli"]], exePath["bernoulli"]]; 
 
-doTest[CmdStan`Private`generateStanDataFileName[testPath["bernoulli.stan"]],testPath["bernoulli.data.R"]];
+doTest[CmdStan`Private`generateStanDataFileName[testPath["bernoulli.stan"]],testPath["bernoulli.data.json"]];
 doTest[CmdStan`Private`generateStanOutputFileName[testPath["bernoulli.stan"],0], testPath["bernoulli.csv"]];
 doTest[CmdStan`Private`generateStanOutputFileName[testPath["bernoulli.stan"],1], testPath["bernoulli_1.csv"]];
 
 
-doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli.data.R"],"data.R"],True];
+doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli.data.json"],"data.json"],True];
 doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli.data"],"data"],True];
 doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli"],""],True]
 
@@ -58,8 +58,8 @@ doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli"],""],True]
 OptimizeDefaultOptions
 
 
-doTest[opt=CmdStan`Private`completeStanOptionWithDataFileName[testPath["bernoulli.stan"],OptimizeDefaultOptions],StanOptions[ <|"method"->{"optimize",<||>},"data"->{Null,<|"file"->{testPath["bernoulli.data.R"],<||>}|>}|>]];
-doTest[GetStanOption[opt,"data.file"],testPath["bernoulli.data.R"]];
+doTest[opt=CmdStan`Private`completeStanOptionWithDataFileName[testPath["bernoulli.stan"],OptimizeDefaultOptions],StanOptions[ <|"method"->{"optimize",<||>},"data"->{Null,<|"file"->{testPath["bernoulli.data.json"],<||>}|>}|>]];
+doTest[GetStanOption[opt,"data.file"],testPath["bernoulli.data.json"]];
 doTest[opt=CmdStan`Private`completeStanOptionWithOutputFileName[testPath["bernoulli.stan"],OptimizeDefaultOptions,0],StanOptions[ <|"method"->{"optimize",<||>},"output"->{Null,<|"file"->{testPath["bernoulli.csv"],<||>}|>}|>]];
 doTest[GetStanOption[opt,"output.file"],testPath["bernoulli.csv"]];
 doTest[opt=CmdStan`Private`completeStanOptionWithOutputFileName[testPath["bernoulli.stan"],OptimizeDefaultOptions,3],StanOptions[ <|"method"->{"optimize",<||>},"output"->{Null,<|"file"->{testPath["bernoulli_3.csv"],<||>}|>}|>]];
@@ -126,7 +126,7 @@ doTest[RemoveStanOption[opt,"method.optimize.iter"],StanOptions[<|"method"->{"va
 
 n=1000;
 data=Table[Random[BernoulliDistribution[0.2019]],n];
-doTest[ExportStanData[stanCodeFileName,<|"N"->n,"y"->data|>],testPath["bernoulli.data.R"]];
+doTest[ExportStanData[stanCodeFileName,<|"N"->n,"y"->data|>],testPath["bernoulli.data.json"]];
 
 
 (* ::Subchapter:: *)
@@ -308,21 +308,26 @@ doTest[importText["truncated.csv","# c\nlp__,a\n1,2\n3\n"],$Failed];
 (*Data export*)
 
 
-exported[value_]:=(ExportStanData[testPath["data"],<|"v"->value|>];Import[testPath["data.data.R"],"Text"]);
+exported[value_]:=(ExportStanData[testPath["data"],<|"v"->value|>];Import[testPath["data.data.json"],"Text"]);
 
-doTest[exported[1.*^-7],"v <- 1.e-7"];
-doTest[exported[2.5*^7],"v <- 2.5e7"];
-doTest[exported[1/4],"v <- 0.25"];
-doTest[exported[-3],"v <- -3"];
-doTest[exported[{Infinity,-Infinity,Indeterminate}],"v <- c(Inf, -Inf, NaN)"];
-doTest[exported[{}],"v <- c()"];
-doTest[exported[{{1,2},{3,4}}],"v <- structure(c(1, 3, 2, 4), .Dim = c(2, 2))"];
-(* column major order: the first index varies first *)
-doTest[exported[Table[100 i+10 j+k,{i,2},{j,2},{k,2}]],"v <- structure(c(111, 211, 121, 221, 112, 212, 122, 222), .Dim = c(2, 2, 2))"];
+doTest[exported[1.*^-7],"{\"v\": 1.0e-7}"];
+doTest[exported[2.5*^7],"{\"v\": 2.5e7}"];
+doTest[exported[2.],"{\"v\": 2.0}"];
+doTest[exported[1/4],"{\"v\": 0.25}"];
+doTest[exported[-3],"{\"v\": -3}"];
+doTest[exported[{Infinity,-Infinity,Indeterminate}],"{\"v\": [\"Inf\", \"-Inf\", \"NaN\"]}"];
+doTest[exported[{}],"{\"v\": []}"];
+doTest[exported[{{},{}}],"{\"v\": [[], []]}"];
+doTest[exported[{{1,2},{3,4}}],"{\"v\": [[1, 2], [3, 4]]}"];
+doTest[exported[Table[100 i+10 j+k,{i,2},{j,2},{k,2}]],"{\"v\": [[[111, 112], [121, 122]], [[211, 212], [221, 222]]]}"];
 
-DeleteFile[testPath["data.data.R"]];
+ExportStanData[testPath["data"],<|"a"->1,"b"->{2.5}|>];
+doTest[Import[testPath["data.data.json"],"Text"],"{\"a\": 1,\n \"b\": [2.5]}"];
+doTest[CmdStan`Private`generateStanDataFileName[testPath["old.data.R"]],testPath["old.data.json"]];
+
+DeleteFile[testPath["data.data.json"]];
 Scan[doTest[ExportStanData[testPath["data"],<|"v"->#|>],$Failed]&,{True,"a",I,{{1,2},{3}},<|"a"->1|>,x}];
-doTest[FileExistsQ[testPath["data.data.R"]],False];
+doTest[FileExistsQ[testPath["data.data.json"]],False];
 
 
 (* ::Subchapter:: *)
@@ -344,7 +349,7 @@ doTest[arguments[SetStanOption[SetStanOption[SampleDefaultOptions,"random.seed",
 
 
 doTest[CmdStan`Private`generateStanExecFileName[testPath["model.v2.stan"]],exePath["model.v2"]];
-doTest[CmdStan`Private`generateStanDataFileName[testPath["model.v2"]],testPath["model.v2.data.R"]];
+doTest[CmdStan`Private`generateStanDataFileName[testPath["model.v2"]],testPath["model.v2.data.json"]];
 
 code="parameters { real x; } model { x ~ normal(0,1); } // \[EAcute]";
 ExportStanCode["dotted.v2.stan",code];
@@ -368,8 +373,24 @@ opt=SetStanOption[SetStanOption[SampleDefaultOptions,"random.seed",1],"adapt.num
 opt=SetStanOption[opt,"output.file",testPath["out with space.csv"]];
 (* the model has no data, but CmdStan needs the data file to exist *)
 ExportStanData[testPath["data"],<|"v"->1|>];
-doTest[RunStan[testPath["dotted.v2.stan"],SetStanOption[opt,"data.file",testPath["data.data.R"]],StanVerbose->False],testPath["out with space.csv"]];
+doTest[RunStan[testPath["dotted.v2.stan"],SetStanOption[opt,"data.file",testPath["data.data.json"]],StanVerbose->False],testPath["out with space.csv"]];
 doTest[Length[GetStanResult[ImportStanResult[testPath["out with space.csv"]],"x"]],20];
+
+
+(* ::Subchapter:: *)
+(*Data as received by CmdStan: index order of matrices and arrays*)
+
+
+code="data { matrix[2,3] m; array[2,2,2] int a; real s; }
+parameters { real x; }
+model { x ~ normal(0,1); }
+generated quantities { real m23 = m[2,3]; real m12 = m[1,2]; int a211 = a[2,1,1]; int a112 = a[1,1,2]; real t = s * 1e7; }";
+ExportStanCode[testPath["order.stan"],code];
+CompileStanCode[testPath["order.stan"],StanVerbose->False];
+ExportStanData[testPath["order"],<|"m"->{{1,2,3},{4,5,6}},"a"->Table[100 i+10 j+k,{i,2},{j,2},{k,2}],"s"->1.*^-7|>];
+opt=SetStanOption[SetStanOption[SampleDefaultOptions,"method.num_samples",1],"method.num_warmup",100];
+res=ImportStanResult[RunStan[testPath["order.stan"],opt,StanVerbose->False]];
+doTest[Map[First[GetStanResult[res,#]]&,{"m23","m12","a211","a112","t"}]=={6,2,211,112,1},True];
 
 
 (* ::Chapter:: *)

@@ -4,7 +4,7 @@
 (* :Context: CmdStan` *)
 (* :Author: Vincent Picaud *)
 (* :Date: 2020 *)
-(* :Package Version: 2.2 *)
+(* :Package Version: 3.0 *)
 (* :Mathematica Version: 11+ *)
 (* :Keywords: Stan, CmdStan, Bayesian *)
 
@@ -145,7 +145,7 @@ CheckFileNameExtensionQ[fileName_String, expectedExt_String] :=
 
 
 (* Only removes the extensions this package knows about: "model.v2.stan" gives "model.v2" *)
-removeStanExtension[fileName_String] := StringReplace[fileName, RegularExpression["\\.(data\\.R|data|stan|csv|exe|R)$"] -> ""];
+removeStanExtension[fileName_String] := StringReplace[fileName, RegularExpression["\\.(data\\.json|data\\.R|data|json|stan|csv|exe|R)$"] -> ""];
 
 
 (* Returns DirectoryName[stanFileName] or Directory[] if DirectoryName[stanFileName]=="" 
@@ -156,7 +156,7 @@ getDirectory[filename_String] := If[DirectoryName[filename]!="",DirectoryName[fi
 (* Get directory/filename.ext *)
 getDirectoryFileName[filename_String] :=FileNameJoin[{getDirectory[filename], FileNameTake[filename]}];
 
-(* Supports composite extensions, by example /tmp/filename.data.R returns /tmp/filename *)
+(* Supports composite extensions, by example /tmp/filename.data.json returns /tmp/filename *)
 getDirectoryFileNameWithoutExt[filename_String] :=FileNameJoin[{getDirectory[filename], removeStanExtension[FileNameTake[filename]]}];
 
 (* modify \\ \[Rule] / in case of Windows OS (because of cygwin that needs / despite running under Windows) *)
@@ -173,10 +173,9 @@ generateStanExecFileName[stanFileName_String] :=
 
 generateStanDataFileName[stanFileName_String] :=
         Module[{stanDataFileName},
-               (* caveat: use FixedPoint beacause of .data.R *)
                stanDataFileName = getDirectoryFileNameWithoutExt[stanFileName];
                stanDataFileName = jeffPatterson[stanDataFileName]; (* not sure: to check *)
-               stanDataFileName = stanDataFileName <> ".data.R";
+               stanDataFileName = stanDataFileName <> ".data.json";
                stanDataFileName            
         ];
 
@@ -253,67 +252,64 @@ CompileStanCode[stanCodeFileName_String, opts : OptionsPattern[]] :=
 
 
 (* ::Section:: *)
-(*Convert data to RData, dispatched according to input type*)
+(*Convert data to JSON, as read by CmdStan*)
 
 
 (* ::Subsection:: *)
-(*Number formatting (CForm forces the "1.e-7" scientific notation)*)
+(*Numbers*)
 
 
 realQ[x_] := IntegerQ[x] || x === Infinity || x === -Infinity || x === Indeterminate || (NumericQ[x] && Head[N[x]] === Real);
 
 
+(* CForm forces the "1.e-7" scientific notation *)
 numberToString[n_Integer] := ToString[n];
-numberToString[Infinity] := "Inf";
-numberToString[-Infinity] := "-Inf";
-numberToString[Indeterminate] := "NaN";
 numberToString[x_] := ToString[CForm[N[x]]];
 
 
-RDumpToStringHelper[V_List] := "c(" <> StringRiffle[numberToString /@ V, ", "] <> ")";
+(* JSON requires a digit after the decimal point: "1." -> "1.0", "1.e-7" -> "1.0e-7".
+ * Stan reads the non finite values from strings. *)
+numberToJSON[n_Integer] := ToString[n];
+numberToJSON[Infinity] := "\"Inf\"";
+numberToJSON[-Infinity] := "\"-Inf\"";
+numberToJSON[Indeterminate] := "\"NaN\"";
+numberToJSON[x_] := StringReplace[numberToString[x], RegularExpression["\\.(?!\\d)"] -> ".0"];
 
 
 (* ::Subsection:: *)
-(*Scalar*)
+(*Scalars and arrays*)
 
 
-RDumpToString[name_String, value_?realQ] := name <> " <- " <> numberToString[value] <> "\n";
+(* Arrays are written as nested lists, row by row *)
+arrayToJSON[value_List] := "[" <> StringRiffle[arrayToJSON /@ value, ", "] <> "]";
+arrayToJSON[value_] := numberToJSON[value];
 
 
-(* ::Subsection:: *)
-(*Vector, matrix and higher rank arrays*)
-
-
-(* CAVEAT: R uses column major ordering, hence the reversed transposition *)
-RDumpToString[name_String, value_?(ArrayQ[#, _, realQ] &)] :=
-        Module[{array, dims, flat},
-               array = Normal[value];
-               dims = Dimensions[array];
-               If[Length[dims] == 1, Return[name <> " <- " <> RDumpToStringHelper[array] <> "\n"]];
-               flat = If[MemberQ[dims, 0], {}, Flatten[Transpose[array, Reverse[Range[Length[dims]]]]]];
-               name <> " <- structure(" <> RDumpToStringHelper[flat] <> ", .Dim = " <> RDumpToStringHelper[dims] <> ")\n"
-        ];
-
-
+valueToJSON[value_?realQ] := numberToJSON[value];
+valueToJSON[value_?(ArrayQ[#, _, realQ] &)] := arrayToJSON[Normal[value]];
 (* Anything else is not supported *)
-RDumpToString[_, _] := $Failed;
+valueToJSON[_] := $Failed;
+
+
+dataToJSON[name_String, value_] := With[{json = valueToJSON[value]}, If[json === $Failed, $Failed, "\"" <> name <> "\": " <> json]];
+dataToJSON[_, _] := $Failed;
 
 
 ExportStanData::usage =
-"ExportStanData[fileNameDataR_?StringQ,Rdata_Association] creates a .data.R file from an association <|\"variable_name\"->value...|>. value can be a scalar, a vector or a matrix";
+"ExportStanData[fileName_String,data_Association] creates a .data.json file from an association <|\"variable_name\"->value...|>. value can be a real number or a regular array of real numbers";
 
-ExportStanData[stanFileName_String,Rdata_Association]:=
-        Module[{str,stanOutputFileName,dumps,failed},
+ExportStanData[stanFileName_String,data_Association]:=
+        Module[{str,stanOutputFileName,entries,failed},
                (* Convert everything first: nothing is written if a variable is not supported *)
-               dumps=KeyValueMap[RDumpToString[#,#2]&,Rdata];
-               failed=Flatten[Position[dumps,$Failed,{1},Heads->False]];
-               If[failed=!={},Message[CmdStan::unsupportedData,Keys[Rdata][[First[failed]]]];Return[$Failed]];
-               (* Add .data.R extension if required *)
+               entries=KeyValueMap[dataToJSON,data];
+               failed=Flatten[Position[entries,$Failed,{1},Heads->False]];
+               If[failed=!={},Message[CmdStan::unsupportedData,Keys[data][[First[failed]]]];Return[$Failed]];
+               (* Add .data.json extension if required *)
                stanOutputFileName=generateStanDataFileName[stanFileName];
                (* Open file and save data *)
                str=OpenWrite[stanOutputFileName];
                If[str===$Failed,Return[$Failed]];
-               WriteString[str,StringJoin[dumps]];
+               WriteString[str,"{"<>StringRiffle[entries,",\n "]<>"}\n"];
                Close[str];
                stanOutputFileName
         ];
@@ -458,7 +454,6 @@ completeStanOptionWithDataFileName[stanFileName_String, stanOption_StanOptions] 
                If[stanDataFileName === $Failed,
                   stanDataFileName = generateStanDataFileName[stanFileName];
                ];
-               Assert[CheckFileNameExtensionQ[stanDataFileName, "data.R"]];
                
                SetStanOption[stanOption,"data.file", stanDataFileName]
         ];

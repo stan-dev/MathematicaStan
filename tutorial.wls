@@ -73,7 +73,7 @@ If[ValueQ[exportFig],Export["~/GitHub/MathematicaStan/figures/linRegData.png",p]
 
 
 (* ::Subchapter:: *)
-(*Stan data.R file*)
+(*Stan data.json file*)
 
 
 stanData=<|"N"->n,"x"->X,"y"->Y|>;

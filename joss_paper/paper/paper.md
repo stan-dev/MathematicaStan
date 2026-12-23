@@ -195,7 +195,7 @@ which generates these input samples ($44$ heads, $56$ tails):
 ```
 
 To save these input samples in order to use them to infer $p$, you
-must execute this command that will create the `my_program.data.R`
+must execute this command that will create the `my_program.data.json`
 data file.
 
 ```mathematica

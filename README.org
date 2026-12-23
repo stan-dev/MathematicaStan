@@ -1,5 +1,5 @@
 #+OPTIONS: toc:nil todo:nil pri:nil tags:nil ^:nil tex:t
-#+TITLE: MathematicaStan v2.2
+#+TITLE: MathematicaStan v3.0
 #+SUBTITLE: A Mathematica (v11+) package to interact with CmdStan
 #+AUTHOR: Picaud Vincent
 
@@ -20,7 +20,7 @@
   - [[#stan-code][Stan code]]
   - [[#code-compilation][Code compilation]]
   - [[#simulated-data][Simulated data]]
-  - [[#create-the-datar-data-file][Create the =data.R= data file]]
+  - [[#create-the-datajson-data-file][Create the =data.json= data file]]
   - [[#run-stan-likelihood-maximization][Run Stan, likelihood maximization]]
   - [[#load-the-csv-result-file][Load the CSV result file]]
   - [[#run-stan-variational-bayes][Run Stan, Variational Bayes]]
@@ -50,6 +50,10 @@ It should work under *MacOS* and also under *Windows*.
 ** News
    
 *** 2026-12-23
+
+*New MathematicaStan version 3.0!*
+
+*Breaking change:* =ExportStanData= now writes a JSON file =name.data.json= instead of an RDump file =name.data.R=, and =RunStan= looks for =name.data.json= by default. To keep using an existing =.data.R= file, give its name with =SetStanOption[opt,"data.file",...]=.
 
 *Bug fixes*
 
@@ -272,7 +276,7 @@ Show[Plot[α + β*x, {x, Min[X], Max[X]}],
 
 [[file:figures/linRegData.png][file:./figures/linRegData.png]]
 
-** Create the =data.R= data file 
+** Create the =data.json= data file 
 
 The data are stored in a =Association= and then exported thanks to the
 =ExportStanData= function.
@@ -283,17 +287,17 @@ stanDataFile = ExportStanData[stanExeFile, stanData]
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-/tmp/linear_regression.data.R
+/tmp/linear_regression.data.json
 #+END_EXAMPLE
 
 *Note:* this function returns the created file
-name =/tmp/linear_regression.data.R=. Its first argument, =stanExeFile=
+name =/tmp/linear_regression.data.json=. Its first argument, =stanExeFile=
 is simply the Stan executable file name with its path. The
 =ExportStanData[]= function modifies the file name extension and
-replace it with ".data.R", but you can use it with
+replace it with ".data.json", but you can use it with
 any file name:
 #+BEGIN_SRC mathematica :eval never
-ExportStanData["my_custom_path/my_custom_filename.data.R",stanData]
+ExportStanData["my_custom_path/my_custom_filename.data.json",stanData]
 #+END_SRC
 
 ** Run Stan, likelihood maximization
@@ -306,7 +310,7 @@ stanResultFile = RunStan[stanExeFile, OptimizeDefaultOptions]
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-Running: /tmp/linear_regression method=optimize data file=/tmp/linear_regression.data.R output file=/tmp/linear_regression.csv
+Running: /tmp/linear_regression method=optimize data file=/tmp/linear_regression.data.json output file=/tmp/linear_regression.csv
 
 method = optimize
   optimize
@@ -323,7 +327,7 @@ method = optimize
     save_iterations = 0 (Default)
 id = 0 (Default)
 data
-  file = /tmp/linear_regression.data.R
+  file = /tmp/linear_regression.data.json
 init = 2 (Default)
 random
   seed = 2775739062
@@ -573,7 +577,7 @@ method = sample (Default)
         stepsize_jitter = 0 (Default)
 id = 0 (Default)
 data
-  file = /tmp/linear_regression.data.R
+  file = /tmp/linear_regression.data.json
 init = 2 (Default)
 random
   seed = 3714706817 (Default)
@@ -643,7 +647,7 @@ method = sample (Default)
         stepsize_jitter = 0 (Default)
 id = 0 (Default)
 data
-  file = /tmp/linear_regression.data.R
+  file = /tmp/linear_regression.data.json
 init = 2 (Default)
 random
   seed = 3720771451 (Default)
@@ -835,7 +839,7 @@ stanResultFile = RunStan[stanExeFile, SampleDefaultOptions]
 which prints:
 
 #+BEGIN_EXAMPLE
-Running: /tmp/linear_regression_vect method=sample data file=/tmp/linear_regression_vect.data.R output file=/tmp/linear_regression_vect.csv
+Running: /tmp/linear_regression_vect method=sample data file=/tmp/linear_regression_vect.data.json output file=/tmp/linear_regression_vect.csv
 
 method = sample (Default)
   sample
@@ -863,7 +867,7 @@ method = sample (Default)
         stepsize_jitter = 0 (Default)
 id = 0 (Default)
 data
-  file = /tmp/linear_regression_vect.data.R
+  file = /tmp/linear_regression_vect.data.json
 init = 2 (Default)
 random
   seed = 3043713420
