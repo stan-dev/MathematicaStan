@@ -203,10 +203,12 @@ stanDataFile = ExportStanData[stanExeFile, stanData]
 ```
 
 You are now ready to run the previously generated executable. We have
-selected the HMC sampler to draw samples of $p$ values.
+selected the HMC sampler to draw samples of $p$ values, with a fixed
+seed to make the results reproducible.
 
 ```mathematica
-stanResultFile = RunStan[stanExeFile, SampleDefaultOptions]
+options = SetStanOption[SampleDefaultOptions, "random.seed", 1234];
+stanResultFile = RunStan[stanExeFile, options]
 ``` 
 
 This command will generate a `my_program.csv` file containing the
@@ -222,8 +224,8 @@ At this point you can use all the regular Mathematica functionalities
 to analyze these samples:
 
 ```mathematica
-Mean[pSample]              (* prints 0.441794 *)
-StandardDeviation[pSample] (* prints 0.047756 *)
+Mean[pSample]              (* prints 0.439622 *)
+StandardDeviation[pSample] (* prints 0.048156 *)
 ```
 
 You can also draw the histogram of the samples. For this basic problem

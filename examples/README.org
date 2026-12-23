@@ -4,11 +4,55 @@
 # +TOC: headlines 3
 
 * Table of contents                                            :TOC_3:noexport:
+- [[#demonstrations][Demonstrations]]
+  - [[#eight-schools-diagnosing-a-hierarchical-model][Eight schools: diagnosing a hierarchical model]]
+  - [[#change-point-detection][Change point detection]]
+  - [[#robust-regression][Robust regression]]
 - [[#tutorials][Tutorials]]
   - [[#option-management][Option management]]
 - [[#misc][Misc]]
   - [[#replication-of-an-easy-way-to-simulate-fake-data-from-your-stan-model][Replication of "An easy way to simulate fake data from your Stan model"]]
   - [[#replication-of-identifying-bayesian-mixture-models][Replication of "Identifying Bayesian Mixture Models"]]
+
+* Demonstrations
+
+Each script runs with =wolframscript -file script.wls= or can be
+evaluated in Mathematica. It works in a temporary directory and saves
+its figure next to the script.
+
+** Eight schools: diagnosing a hierarchical model
+
+[[file:eight_schools/eight_schools.wls][eight_schools/eight_schools.wls]] runs four chains of a hierarchical
+model, computes R-hat and counts the divergent transitions, then
+compares the centered and non centered parameterizations.
+
+Features shown: several chains (="id"= and ="output.file"= options),
+sampler diagnostics with =GetStanResultMeta=, array parameters.
+
+[[file:eight_schools/funnel.png]]
+
+** Change point detection
+
+[[file:change_point/change_point.wls][change_point/change_point.wls]] finds the day where the rate of a series
+of counts changes. The discrete switch day is summed out in Stan and
+its posterior distribution is computed in the =generated quantities=
+block.
+
+Features shown: integer data, transformed parameters, averaging an
+array of quantities with =GetStanResult[Mean,...]=.
+
+[[file:change_point/change_point.png]]
+
+** Robust regression
+
+[[file:robust_regression/robust_regression.wls][robust_regression/robust_regression.wls]] compares Normal and Student-t
+noise on data with outliers, then solves the Student-t model by
+optimization, variational inference and HMC sampling.
+
+Features shown: the three inference methods, one output file per run,
+credible bands computed from the samples.
+
+[[file:robust_regression/robust_regression.png]]
 
 * Tutorials
 

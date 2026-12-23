@@ -269,6 +269,7 @@ stanExeFile = CompileStanCode[stanCodeFile, StanVerbose -> False]
 
 Let's simulate some data:
  #+BEGIN_SRC mathematica :eval never
+SeedRandom[2024]; (* reproducible simulated data *)
 σ = 3; α = 1; β = 2;
 n = 20;
 X = Range[n];
@@ -308,9 +309,17 @@ ExportStanData["my_custom_path/my_custom_filename.data.json",stanData]
 
 We are now able to run the =stanExeFile= executable. 
 
+A fixed Stan seed makes the results reproducible (for a given CmdStan
+version and machine):
+#+BEGIN_SRC mathematica :eval never
+optimizeOptions = SetStanOption[OptimizeDefaultOptions, "random.seed", 2024];
+variationalOptions = SetStanOption[VariationalDefaultOptions, "random.seed", 2024];
+sampleOptions = SetStanOption[SampleDefaultOptions, "random.seed", 2024];
+#+END_SRC
+
 Let's start by maximizing the likelihood
 #+BEGIN_SRC mathematica :eval never
-stanResultFile = RunStan[stanExeFile, OptimizeDefaultOptions]
+stanResultFile = RunStan[stanExeFile, optimizeOptions]
 #+END_SRC
 
 #+BEGIN_EXAMPLE
@@ -355,7 +364,7 @@ The =stanResultFile= variable contains now the csv result file:
 *Note:* again, if you do not want to have printed output, use the =StanVerbose->False= option.
 
 #+BEGIN_SRC mathematica :eval never
-stanResultFile = RunStan[stanExeFile, OptimizeDefaultOptions,StanVerbose->False]
+stanResultFile = RunStan[stanExeFile, optimizeOptions,StanVerbose->False]
 #+END_SRC
 
 *Note:* the method we use is defined by the second argument
@@ -363,11 +372,11 @@ stanResultFile = RunStan[stanExeFile, OptimizeDefaultOptions,StanVerbose->False]
 sampling you must use
 
 #+BEGIN_SRC mathematica :eval never
-RunStan[stanExeFile, VariationalDefaultOptions]
+RunStan[stanExeFile, variationalOptions]
 #+END_SRC
 or
 #+BEGIN_SRC mathematica :eval never
-RunStan[stanExeFile, SampleDefaultOptions]
+RunStan[stanExeFile, sampleOptions]
 #+END_SRC
 
 *Note*: option management will be detailed later in this tutorial.
@@ -399,10 +408,10 @@ GetStanResultMeta[stanResult, "lp__"]
 which prints:
 
 #+BEGIN_EXAMPLE
-{-32.5116}
-{2.51749}
-{1.83654}
-{3.08191}
+{-32.5169}
+{0.0181461}
+{2.07447}
+{3.08284}
 #+END_EXAMPLE
 
 *Note*: as with likelihood maximization we only have a point estimation,
@@ -423,11 +432,11 @@ We want to solve the same problem but using variational inference.
 
 As explained before we must use 
 #+BEGIN_SRC mathematica :eval never
-stanResultFile = RunStan[stanExeFile, VariationalDefaultOptions]
+stanResultFile = RunStan[stanExeFile, variationalOptions]
 #+END_SRC
 instead of 
 #+BEGIN_SRC mathematica :eval never
-stanResultFile = RunStan[stanExeFile, OptimizeDefaultOptions]
+stanResultFile = RunStan[stanExeFile, optimizeOptions]
 #+END_SRC
 
 However, please note that running this command will erase
@@ -440,11 +449,11 @@ The default option values are stored in the write-protected
 To modify them we must first copy this protected symbol:
 
 #+BEGIN_SRC mathematica :eval never
-myOpt=VariationalDefaultOptions
+myOpt=variationalOptions
 #+END_SRC
 which prints
 #+BEGIN_EXAMPLE
-method=variational
+method=variational random seed=2024
 #+END_EXAMPLE
 
 The option values are printed when you run the =RunStan= command:
@@ -482,7 +491,7 @@ myOpt = SetStanOption[myOpt, "output.file", FileNameJoin[{Directory[], "myOutput
 #+END_SRC
 which prints:
 #+BEGIN_EXAMPLE
-method=variational output file=/tmp/myOutputFile.csv
+method=variational random seed=2024 output file=/tmp/myOutputFile.csv
 #+END_EXAMPLE
 
 Now we can run Stan:
@@ -513,7 +522,7 @@ GetStanResult[myResult,"alpha"]
 
 to get =alpha= parameter value, but now you will get a list of 1000 sample:
 #+BEGIN_EXAMPLE
-{2.03816, 0.90637, ..., ..., 1.22068, 1.66392}
+{0.248724, 0.366261, ..., ..., 0.124955, 1.95978}
 #+END_EXAMPLE
 
 Instead of the full sample list we are often interested by sample
@@ -527,8 +536,8 @@ GetStanResult[Variance, myResult, "alpha"]
 which prints:
 
 #+BEGIN_EXAMPLE
-2.0353
-0.317084
+0.0714689
+0.512204
 #+END_EXAMPLE
 
 You can also get the sample hstogram as simply as:
@@ -550,7 +559,7 @@ default option values. By example to modify default MCMC option values
 the first step is:
 
 #+BEGIN_SRC mathematica :eval never
-  myOpt = SampleDefaultOptions
+  myOpt = sampleOptions
 #+END_SRC
 
 The available option are:
@@ -748,7 +757,7 @@ To erase an option value (and use its default value) use:
   #+END_SRC
   which prints
   #+BEGIN_EXAMPLE
-  method=sample adapt num_samples=2000 num_warmup=1500 
+  method=sample adapt num_samples=2000 num_warmup=1500 random seed=2024
   #+END_EXAMPLE
 
 * Tutorial 2, linear regression with more than one predictor
@@ -793,6 +802,7 @@ y = α + β1 x + β2 x² + β3 x³ + ε
 where ε follows a normal distribution.
 
 #+BEGIN_SRC mathematica :eval never 
+SeedRandom[2024];
 σ = 3; α = 1; β1 = 2; β2 = 0.1; β3 = 0.01;
 n = 20;
 X = Range[n];
@@ -837,7 +847,7 @@ stanDataFile = ExportStanData[stanExeFile, stanData]
 We can now run Stan using the Hamiltonian Monte Carlo (HMC) method:
 
 #+BEGIN_SRC mathematica :eval never 
-stanResultFile = RunStan[stanExeFile, SampleDefaultOptions]
+stanResultFile = RunStan[stanExeFile, sampleOptions]
 #+END_SRC
 
 which prints:
@@ -950,7 +960,7 @@ GetStanResult[Histogram, stanResult, "beta"]
 
 prints:
 #+BEGIN_EXAMPLE
-{3.30321, -0.010088, 0.0126913}
+{2.8976, 0.0226067, 0.0120422}
 #+END_EXAMPLE
 and plots:
 
@@ -1000,8 +1010,8 @@ GetStanResult[Mean, stanResult, "beta"]
 which prints
 
 #+BEGIN_EXAMPLE
--0.010088
-{3.30321, -0.010088, 0.0126913}
+0.0226067
+{2.8976, 0.0226067, 0.0120422}
 #+END_EXAMPLE
 * Unit tests
 You can run [[file:tests/CmdStan_test.wl]] to check that everything works

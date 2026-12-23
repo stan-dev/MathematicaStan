@@ -38,7 +38,8 @@
 
 
 (* ::Input:: *)
-(*stanResultFile=RunStan[stanExeFile,SampleDefaultOptions]*)
+(*options=SetStanOption[SampleDefaultOptions,"random.seed",1234];*)
+(*stanResultFile=RunStan[stanExeFile,options]*)
 
 
 (* ::Input:: *)

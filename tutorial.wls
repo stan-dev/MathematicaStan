@@ -30,6 +30,16 @@
 SetDirectory[$TemporaryDirectory]
 
 
+(* ::Text:: *)
+(*Fixed seeds, for Mathematica (simulated data) and for Stan, make the results reproducible*)
+
+
+seed=2024;
+optimizeOptions=SetStanOption[OptimizeDefaultOptions,"random.seed",seed];
+variationalOptions=SetStanOption[VariationalDefaultOptions,"random.seed",seed];
+sampleOptions=SetStanOption[SampleDefaultOptions,"random.seed",seed];
+
+
 stanCode="data
 {
   int<lower = 0> N;
@@ -63,6 +73,7 @@ stanExeFile = CompileStanCode[stanCodeFile,StanVerbose->False]
 
 
 \[Sigma]=3;\[Alpha]=1;\[Beta]=2;
+SeedRandom[seed];
 n=20;
 X=Range[n];
 Y=\[Alpha]+\[Beta]*X+RandomVariate[NormalDistribution[0,\[Sigma]],n];
@@ -84,10 +95,10 @@ stanDataFile=ExportStanData[stanExeFile,stanData]
 (*Run Stan: "method=Optimize"*)
 
 
-stanResultFile=RunStan[stanExeFile,OptimizeDefaultOptions]
+stanResultFile=RunStan[stanExeFile,optimizeOptions]
 
 
-RunStan[stanExeFile,OptimizeDefaultOptions,StanVerbose->False]
+RunStan[stanExeFile,optimizeOptions,StanVerbose->False]
 
 
 OptimizeDefaultOptions
@@ -116,7 +127,7 @@ If[ValueQ[exportFig],Export["~/GitHub/MathematicaStan/figures/linRegEstimate.png
 (*Run Stan: "method=Variational"*)
 
 
-myOpt=VariationalDefaultOptions
+myOpt=variationalOptions
 
 
 myOpt=SetStanOption[myOpt,"output.file",FileNameJoin[{Directory[],"myOutputFile.csv"}]]
@@ -179,6 +190,7 @@ stanExeFile = CompileStanCode[stanCodeFile,StanVerbose->False];
 
 
 \[Sigma]=3;\[Alpha]=1;\[Beta]1=2;\[Beta]2=0.1;\[Beta]3=0.01;
+SeedRandom[seed];
 n=20;
 X=Range[n];
 Y=\[Alpha]+\[Beta]1*X+\[Beta]2*X^2+\[Beta]3*X^3+RandomVariate[NormalDistribution[0,\[Sigma]],n];
@@ -200,7 +212,7 @@ stanDataFile=ExportStanData[stanExeFile,stanData]
 (*Run Stan: "method=Sample"*)
 
 
-stanResultFile=RunStan[stanExeFile,SampleDefaultOptions]
+stanResultFile=RunStan[stanExeFile,sampleOptions]
 
 
 (* ::Subchapter:: *)
