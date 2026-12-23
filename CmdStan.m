@@ -219,7 +219,9 @@ generateStanOutputFileName[stanFileName_String,processId_Integer?NonNegative] :=
 (*Process failures*)
 
 
-lastLines[text_String, n_Integer] := StringRiffle[Take[StringSplit[text, "\n"], -UpTo[n]], "\n"];
+lastLines[text_String, n_Integer] :=
+        With[{lines = StringSplit[text, "\n"]},
+             StringRiffle[Take[lines, -Min[n, Length[lines]]], "\n"]];
 
 
 (* CmdStan explains some failures on the standard output only, for instance a failed

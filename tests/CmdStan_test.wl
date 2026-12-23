@@ -440,6 +440,11 @@ printed=Reap[Block[{Print},Print[args___]:=Sow[StringJoin[ToString/@{args}]];
 doTest[status,"message"];
 doTest[StringContainsQ[StringJoin@@Flatten[printed],"log(0)"],True];
 
+(* printing the end of the output emits no message of its own, short or empty texts included *)
+doTest[Check[CmdStan`Private`lastLines["a\nb\nc",2],"message"],"b\nc"];
+doTest[Check[CmdStan`Private`lastLines["a",20],"message"],"a"];
+doTest[Check[CmdStan`Private`lastLines["",20],"message"],""];
+
 
 (* ::Subchapter:: *)
 (*Several chains, summary and diagnostics*)
