@@ -155,7 +155,7 @@ The first time the package is imported,
 #+END_SRC
 you will get an error message:
 #+BEGIN_EXAMPLE
-CmdStan::cmdStanDirectoryNotDefined: CmdStan directory does not exist, use SetCmdStanDirectory[dir] to define it (with something like SetCmdStanDirectory["~/ExternalSoftware/cmdstan-2.35.0"])
+CmdStan::cmdStanDirectoryNotDefined: CmdStan directory does not exist, use SetCmdStanDirectory[dir] to define it. For example: SetCmdStanDirectory["~/GitHub/cmdstan/"]
 #+END_EXAMPLE
 
 This is normal, as we must first define the root directory of the CmdStan shell interface. 
@@ -254,13 +254,13 @@ make: Entering directory '/home/picaud/ExternalSoftware/cmdstan-2.35.0'
 
 --- Translating Stan model to C++ code ---
 bin/stanc  --o=/tmp/linear_regression.hpp /tmp/linear_regression.stan
-Model name=linear_regression_model
-Input file=/tmp/linear_regression.stan
-Output file=/tmp/linear_regression.hpp
-g++ -std=c++1y -pthread -Wno-sign-compare     -O3 -I src -I stan/src -I stan/lib/stan_math/ -I stan/lib/stan_math/lib/eigen_3.3.3 -I stan/lib/stan_math/lib/boost_1.69.0 -I stan/lib/stan_math/lib/sundials_4.1.0/include    -DBOOST_RESULT_OF_USE_TR1 -DBOOST_NO_DECLTYPE -DBOOST_DISABLE_ASSERTS -DBOOST_PHOENIX_NO_VARIADIC_EXPRESSION     -c -MT /tmp/linear_regression.o -MT /tmp/linear_regression -include /tmp/linear_regression.hpp -include src/cmdstan/main.cpp -MM -E -MG -MP -MF /tmp/linear_regression.d /tmp/linear_regression.hpp
 
---- Linking C++ model ---
-g++ -std=c++1y -pthread -Wno-sign-compare     -O3 -I src -I stan/src -I stan/lib/stan_math/ -I stan/lib/stan_math/lib/eigen_3.3.3 -I stan/lib/stan_math/lib/boost_1.69.0 -I stan/lib/stan_math/lib/sundials_4.1.0/include    -DBOOST_RESULT_OF_USE_TR1 -DBOOST_NO_DECLTYPE -DBOOST_DISABLE_ASSERTS -DBOOST_PHOENIX_NO_VARIADIC_EXPRESSION             -include /tmp/linear_regression.hpp src/cmdstan/main.cpp        stan/lib/stan_math/lib/sundials_4.1.0/lib/libsundials_nvecserial.a stan/lib/stan_math/lib/sundials_4.1.0/lib/libsundials_cvodes.a stan/lib/stan_math/lib/sundials_4.1.0/lib/libsundials_idas.a  -o /tmp/linear_regression
+--- Compiling C++ code ---
+g++ -std=c++17 -pthread -D_REENTRANT -Wno-sign-compare -Wno-ignored-attributes -Wno-class-memaccess      -I stan/lib/stan_math/lib/tbb_2020.3/include    -O3 -I src -I stan/src -I stan/lib/rapidjson_1.1.0/ -I lib/CLI11-1.9.1/ -I stan/lib/stan_math/ -I stan/lib/stan_math/lib/eigen_3.4.0 -I stan/lib/stan_math/lib/boost_1.84.0 -I stan/lib/stan_math/lib/sundials_6.1.1/include -I stan/lib/stan_math/lib/sundials_6.1.1/src/sundials    -DBOOST_DISABLE_ASSERTS          -c -Wno-ignored-attributes   -x c++ -o /tmp/linear_regression.o /tmp/linear_regression.hpp
+
+--- Linking model ---
+g++ -std=c++17 -pthread -D_REENTRANT -Wno-sign-compare -Wno-ignored-attributes -Wno-class-memaccess      -I stan/lib/stan_math/lib/tbb_2020.3/include    -O3 -I src -I stan/src -I stan/lib/rapidjson_1.1.0/ -I lib/CLI11-1.9.1/ -I stan/lib/stan_math/ -I stan/lib/stan_math/lib/eigen_3.4.0 -I stan/lib/stan_math/lib/boost_1.84.0 -I stan/lib/stan_math/lib/sundials_6.1.1/include -I stan/lib/stan_math/lib/sundials_6.1.1/src/sundials    -DBOOST_DISABLE_ASSERTS               -Wl,-L,"/home/picaud/ExternalSoftware/cmdstan-2.35.0/stan/lib/stan_math/lib/tbb"   -Wl,-rpath,"/home/picaud/ExternalSoftware/cmdstan-2.35.0/stan/lib/stan_math/lib/tbb"      /tmp/linear_regression.o src/cmdstan/main.o       -ltbb   stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_nvecserial.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_cvodes.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_idas.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_kinsol.a  stan/lib/stan_math/lib/tbb/libtbb.so.2 -o /tmp/linear_regression
+rm /tmp/linear_regression.hpp /tmp/linear_regression.o
 make: Leaving directory '/home/picaud/ExternalSoftware/cmdstan-2.35.0'
  #+END_EXAMPLE
 
@@ -328,36 +328,40 @@ stanResultFile = RunStan[stanExeFile, optimizeOptions]
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-Running: /tmp/linear_regression method=optimize data file=/tmp/linear_regression.data.json output file=/tmp/linear_regression.csv
-
+Running: /tmp/linear_regression method=optimize random seed=2024 data file=/tmp/linear_regression.data.json output file=/tmp/linear_regression.csv
 method = optimize
   optimize
     algorithm = lbfgs (Default)
       lbfgs
         init_alpha = 0.001 (Default)
-        tol_obj = 9.9999999999999998e-13 (Default)
+        tol_obj = 1e-12 (Default)
         tol_rel_obj = 10000 (Default)
         tol_grad = 1e-08 (Default)
-        tol_rel_grad = 10000000 (Default)
+        tol_rel_grad = 1e+07 (Default)
         tol_param = 1e-08 (Default)
         history_size = 5 (Default)
+    jacobian = false (Default)
     iter = 2000 (Default)
-    save_iterations = 0 (Default)
-id = 0 (Default)
+    save_iterations = false (Default)
+id = 1 (Default)
 data
   file = /tmp/linear_regression.data.json
 init = 2 (Default)
 random
-  seed = 2775739062
+  seed = 2024
 output
   file = /tmp/linear_regression.csv
   diagnostic_file =  (Default)
   refresh = 100 (Default)
+  sig_figs = -1 (Default)
+  profile_file = profile.csv (Default)
+  save_cmdstan_config = false (Default)
+num_threads = 1 (Default)
 
-Initial log joint probability = -8459.75
-    Iter      log prob        ||dx||      ||grad||       alpha      alpha0  # evals  Notes 
-      19      -32.5116    0.00318011    0.00121546      0.9563      0.9563       52   
-Optimization terminated normally: 
+Initial log joint probability = -124.033
+    Iter      log prob        ||dx||      ||grad||       alpha      alpha0  # evals  Notes
+      20      -32.5169    0.00233982    0.00105609      0.9174      0.9174       22
+Optimization terminated normally:
   Convergence detected: relative gradient magnitude is below tolerance
 #+END_EXAMPLE
 
@@ -474,21 +478,25 @@ method = variational
     elbo_samples = 100 (Default)
     eta = 1 (Default)
     adapt
-      engaged = 1 (Default)
+      engaged = true (Default)
       iter = 50 (Default)
     tol_rel_obj = 0.01 (Default)
     eval_elbo = 100 (Default)
     output_samples = 1000 (Default)
-id = 0 (Default)
+id = 1 (Default)
 data
-  file =  (Default)
+  file = /tmp/linear_regression.data.json
 init = 2 (Default)
 random
-  seed = 2784129612
+  seed = 2024
 output
-  file = output.csv (Default)
+  file = /tmp/linear_regression.csv
   diagnostic_file =  (Default)
   refresh = 100 (Default)
+  sig_figs = -1 (Default)
+  profile_file = profile.csv (Default)
+  save_cmdstan_config = false (Default)
+num_threads = 1 (Default)
 #+END_EXAMPLE
 
 We have to modify the =output file= option value. This can be done by:
@@ -574,17 +582,18 @@ method = sample (Default)
   sample
     num_samples = 1000 (Default)
     num_warmup = 1000 (Default)
-    save_warmup = 0 (Default)
+    save_warmup = false (Default)
     thin = 1 (Default)
     adapt
-      engaged = 1 (Default)
-      gamma = 0.050000000000000003 (Default)
-      delta = 0.80000000000000004 (Default)
+      engaged = true (Default)
+      gamma = 0.05 (Default)
+      delta = 0.8 (Default)
       kappa = 0.75 (Default)
       t0 = 10 (Default)
       init_buffer = 75 (Default)
       term_buffer = 50 (Default)
       window = 25 (Default)
+      save_metric = false (Default)
     algorithm = hmc (Default)
       hmc
         engine = nuts (Default)
@@ -594,17 +603,21 @@ method = sample (Default)
         metric_file =  (Default)
         stepsize = 1 (Default)
         stepsize_jitter = 0 (Default)
-id = 0 (Default)
+    num_chains = 1 (Default)
+id = 1 (Default)
 data
   file = /tmp/linear_regression.data.json
 init = 2 (Default)
 random
-  seed = 3714706817 (Default)
+  seed = 2024
 output
   file = /tmp/linear_regression.csv
   diagnostic_file =  (Default)
   refresh = 100 (Default)
   sig_figs = -1 (Default)
+  profile_file = profile.csv (Default)
+  save_cmdstan_config = false (Default)
+num_threads = 1 (Default)
 #+end_example
 
 If we want to modify:
@@ -644,17 +657,18 @@ method = sample (Default)
   sample
     num_samples = 2000
     num_warmup = 1500
-    save_warmup = 0 (Default)
+    save_warmup = false (Default)
     thin = 1 (Default)
     adapt
-      engaged = 1 (Default)
-      gamma = 0.050000000000000003 (Default)
-      delta = 0.80000000000000004 (Default)
+      engaged = true (Default)
+      gamma = 0.05 (Default)
+      delta = 0.8 (Default)
       kappa = 0.75 (Default)
       t0 = 10 (Default)
       init_buffer = 75 (Default)
       term_buffer = 50 (Default)
       window = 25 (Default)
+      save_metric = false (Default)
     algorithm = hmc (Default)
       hmc
         engine = nuts (Default)
@@ -664,23 +678,25 @@ method = sample (Default)
         metric_file =  (Default)
         stepsize = 1 (Default)
         stepsize_jitter = 0 (Default)
-id = 0 (Default)
+    num_chains = 1 (Default)
+id = 1 (Default)
 data
   file = /tmp/linear_regression.data.json
 init = 2 (Default)
 random
-  seed = 3720771451 (Default)
+  seed = 2024
 output
   file = /tmp/linear_regression.csv
   diagnostic_file =  (Default)
   refresh = 100 (Default)
   sig_figs = -1 (Default)
-stanc_version = stanc3 b25c0b64
-stancflags = 
+  profile_file = profile.csv (Default)
+  save_cmdstan_config = false (Default)
+num_threads = 1 (Default)
 
 
-Gradient evaluation took 1.3e-05 seconds
-1000 transitions using 10 leapfrog steps per transition would take 0.13 seconds.
+Gradient evaluation took 4e-06 seconds
+1000 transitions using 10 leapfrog steps per transition would take 0.04 seconds.
 Adjust your expectations accordingly!
 
 
@@ -722,9 +738,9 @@ Iteration: 3300 / 3500 [ 94%]  (Sampling)
 Iteration: 3400 / 3500 [ 97%]  (Sampling)
 Iteration: 3500 / 3500 [100%]  (Sampling)
 
- Elapsed Time: 0.053 seconds (Warm-up)
-               0.094 seconds (Sampling)
-               0.147 seconds (Total)
+ Elapsed Time: 0.015 seconds (Warm-up)
+               0.027 seconds (Sampling)
+               0.042 seconds (Total)
 #+end_example
 
 You can check that the new option values have been taken into account:
@@ -859,23 +875,23 @@ stanResultFile = RunStan[stanExeFile, sampleOptions]
 which prints:
 
 #+BEGIN_EXAMPLE
-Running: /tmp/linear_regression_vect method=sample data file=/tmp/linear_regression_vect.data.json output file=/tmp/linear_regression_vect.csv
-
+Running: /tmp/linear_regression_vect method=sample random seed=2024 data file=/tmp/linear_regression_vect.data.json output file=/tmp/linear_regression_vect.csv
 method = sample (Default)
   sample
     num_samples = 1000 (Default)
     num_warmup = 1000 (Default)
-    save_warmup = 0 (Default)
+    save_warmup = false (Default)
     thin = 1 (Default)
     adapt
-      engaged = 1 (Default)
-      gamma = 0.050000000000000003 (Default)
-      delta = 0.80000000000000004 (Default)
+      engaged = true (Default)
+      gamma = 0.05 (Default)
+      delta = 0.8 (Default)
       kappa = 0.75 (Default)
       t0 = 10 (Default)
       init_buffer = 75 (Default)
       term_buffer = 50 (Default)
       window = 25 (Default)
+      save_metric = false (Default)
     algorithm = hmc (Default)
       hmc
         engine = nuts (Default)
@@ -885,20 +901,25 @@ method = sample (Default)
         metric_file =  (Default)
         stepsize = 1 (Default)
         stepsize_jitter = 0 (Default)
-id = 0 (Default)
+    num_chains = 1 (Default)
+id = 1 (Default)
 data
   file = /tmp/linear_regression_vect.data.json
 init = 2 (Default)
 random
-  seed = 3043713420
+  seed = 2024
 output
   file = /tmp/linear_regression_vect.csv
   diagnostic_file =  (Default)
   refresh = 100 (Default)
+  sig_figs = -1 (Default)
+  profile_file = profile.csv (Default)
+  save_cmdstan_config = false (Default)
+num_threads = 1 (Default)
 
 
-Gradient evaluation took 4e-05 seconds
-1000 transitions using 10 leapfrog steps per transition would take 0.4 seconds.
+Gradient evaluation took 2.2e-05 seconds
+1000 transitions using 10 leapfrog steps per transition would take 0.22 seconds.
 Adjust your expectations accordingly!
 
 
@@ -925,9 +946,9 @@ Iteration: 1800 / 2000 [ 90%]  (Sampling)
 Iteration: 1900 / 2000 [ 95%]  (Sampling)
 Iteration: 2000 / 2000 [100%]  (Sampling)
 
- Elapsed Time: 0.740037 seconds (Warm-up)
-               0.60785 seconds (Sampling)
-               1.34789 seconds (Total)
+ Elapsed Time: 0.285 seconds (Warm-up)
+               0.215 seconds (Sampling)
+               0.5 seconds (Total)
 #+END_EXAMPLE
 ** Load the CSV result file
 
