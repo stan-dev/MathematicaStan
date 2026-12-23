@@ -36,6 +36,7 @@ CmdStan::compilationFailed="Compilation failed with exit code `1`, see the print
 CmdStan::stanRunFailed="Stan run failed with exit code `1`, see the printed output.";
 CmdStan::missingKey="There is no variable \"`1`\" in the Stan result.";
 CmdStan::incompatibleChains="The output files do not hold the same variables.";
+CmdStan::invalidMaxProcesses="\"MaxProcesses\" must be Automatic or a positive integer, not `1`.";
 CmdStan::notSampling="Summary and diagnostics require the result of HMC sampling.";
 CmdStan::toolNotFound="CmdStan tool \"`1`\" not found, run \"make build\" in the CmdStan directory.";
 CmdStan::toolFailed="`1` failed with exit code `2`, see the printed output.";
@@ -562,21 +563,28 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
 (*Several chains*)
 
 
-RunStanChains::usage="RunStanChains[stanFileName_String, stanOption_StanOptions, nChains_Integer, opts] runs nChains chains in parallel, with ids 1 to nChains, and returns the list of their output files. The id is appended to the output file name. Default option: {StanVerbose -> True}";
+RunStanChains::usage="RunStanChains[stanFileName_String, stanOption_StanOptions, nChains_Integer, opts] runs nChains chains in parallel, with ids 1 to nChains, and returns the list of their output files. The id is appended to the names of the files written by a chain. Default options: {StanVerbose -> True, \"MaxProcesses\" -> Automatic}, \"MaxProcesses\" bounds the number of chains running at the same time, Automatic stands for $ProcessorCount.";
 
-Options[RunStanChains] = {StanVerbose -> True};
+Options[RunStanChains] = {StanVerbose -> True, "MaxProcesses" -> Automatic};
 
 
-(* The option of one chain: its own id and its own output file *)
-chainOption[stanOption_StanOptions, id_Integer] :=
-        Module[{opt, outputFileName},
-               opt = SetStanOption[stanOption, "id", id];
-               outputFileName = GetStanOption[stanOption, "output.file"];
-               If[outputFileName === $Failed,
-                  opt,
-                  SetStanOption[opt, "output.file",
-                                getDirectoryFileNameWithoutExt[outputFileName] <> "_" <> ToString[id] <> ".csv"]]
+(* "file.ext" -> "file_id.ext" *)
+numberedFileName[fileName_String, id_Integer] :=
+        With[{extension = FileExtension[fileName], suffix = "_" <> ToString[id]},
+             If[extension == "",
+                fileName <> suffix,
+                StringDrop[fileName, -(StringLength[extension] + 1)] <> suffix <> "." <> extension]
         ];
+
+
+(* The option of one chain: its own id and its own files. The default output file name is
+ * numbered later, from the one of the model. *)
+chainOption[stanOption_StanOptions, id_Integer] :=
+        Fold[Function[{opt, key},
+                      With[{fileName = GetStanOption[opt, key]},
+                           If[fileName === $Failed, opt, SetStanOption[opt, key, numberedFileName[fileName, id]]]]],
+             SetStanOption[stanOption, "id", id],
+             {"output.file", "output.diagnostic_file", "output.profile_file"}];
 
 
 (* The pipes must be emptied while the processes run, otherwise a talkative process blocks *)
@@ -586,32 +594,44 @@ readAvailable[process_, stream_String] :=
         ];
 
 
-runProcesses[commands_List] :=
-        Module[{processes, output, error, drain, running},
-               processes = StartProcess /@ commands;
-               output = error = ConstantArray["", Length[commands]];
-               drain := Do[output[[i]] = output[[i]] <> readAvailable[processes[[i]], "StandardOutput"];
-                           error[[i]] = error[[i]] <> readAvailable[processes[[i]], "StandardError"],
-                           {i, Length[processes]}];
-               running := AnyTrue[processes, ProcessStatus[#] === "Running" &];
-               While[running, drain; Pause[0.05]];
-               drain;
+(* Runs the commands, at most maxProcesses of them at the same time *)
+runProcesses[commands_List, maxProcesses_Integer?Positive] :=
+        Module[{processes, output, error, drain, next, running, finished},
+               processes = output = error = ConstantArray["", Length[commands]];
+               drain[i_] := (output[[i]] = output[[i]] <> readAvailable[processes[[i]], "StandardOutput"];
+                             error[[i]] = error[[i]] <> readAvailable[processes[[i]], "StandardError"]);
+               next = 1;
+               running = {};
+               While[next <= Length[commands] || running =!= {},
+                     While[next <= Length[commands] && Length[running] < maxProcesses,
+                           processes[[next]] = StartProcess[commands[[next]]];
+                           AppendTo[running, next];
+                           next++];
+                     (* status first, so that nothing written by a finished process is left in its pipes *)
+                     finished = Select[running, ProcessStatus[processes[[#]]] =!= "Running" &];
+                     Scan[drain, running];
+                     running = Complement[running, finished];
+                     Pause[0.05]
+               ];
                Table[<|"ExitCode" -> ProcessInformation[processes[[i]], "ExitCode"],
                        "StandardOutput" -> output[[i]],
                        "StandardError" -> error[[i]]|>,
-                     {i, Length[processes]}]
+                     {i, Length[commands]}]
         ];
 
 
 RunStanChains[stanFileName_String, stanOption_StanOptions, nChains_Integer?Positive, opts : OptionsPattern[]] :=
-        Module[{runs, commands, results, verbose, failed},
+        Module[{runs, commands, results, verbose, maxProcesses, failed},
+               maxProcesses = OptionValue["MaxProcesses"] /. Automatic -> $ProcessorCount;
+               If[!MatchQ[maxProcesses, _Integer?Positive],
+                  Message[CmdStan::invalidMaxProcesses, maxProcesses]; Return[$Failed]];
                runs = Table[prepareRun[stanFileName, chainOption[stanOption, id], id], {id, nChains}];
                If[MemberQ[runs, $Failed], Return[$Failed]];
                commands = runs[[All, 1]];
 
                verbose = OptionValue[StanVerbose];
                If[verbose, Scan[Print["Running: ", StringRiffle[#, " "]] &, commands]];
-               results = runProcesses[commands];
+               results = runProcesses[commands, maxProcesses];
                If[verbose, Scan[Print[#["StandardOutput"]] &, results]];
 
                failed = Select[results, #["ExitCode"] =!= 0 &];

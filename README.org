@@ -1052,7 +1052,7 @@ which prints
 #+END_EXAMPLE
 * Several chains, summary and diagnostics
 
-Checking that the sampler has converged requires several chains. =RunStanChains= runs them in parallel, with the ids 1 to =n=, and returns the list of their output files. With the model of the second tutorial:
+Checking that the sampler has converged requires several chains. =RunStanChains= runs them in parallel, with the ids 1 to =n=, and returns the list of their output files. At most =$ProcessorCount= chains run at the same time, the ="MaxProcesses"= option changes this bound. With the model of the second tutorial:
 
 #+BEGIN_SRC mathematica :eval never
 files = RunStanChains[stanExeFile, sampleOptions, 4, StanVerbose -> False];

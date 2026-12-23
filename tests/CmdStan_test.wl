@@ -457,6 +457,22 @@ doTest[{GetStanResult[res,"x"]===Join@@chainX,Length[DeleteDuplicates[chainX]]},
 doTest[RunStanChains[testPath["chains.stan"],SetStanOption[opt,"output.file",testPath["other.csv"]],2,StanVerbose->False],
        {testPath["other_1.csv"],testPath["other_2.csv"]}];
 
+(* fewer processes than chains: same files and same draws *)
+doTest[RunStanChains[testPath["chains.stan"],opt,3,StanVerbose->False,"MaxProcesses"->1],files];
+doTest[GetStanResult[ImportStanResult[files],"x"]===GetStanResult[res,"x"],True];
+doTest[Quiet[RunStanChains[testPath["chains.stan"],opt,2,"MaxProcesses"->0]],$Failed];
+(* the bound is respected: each process fails if another one holds the lock *)
+If[$OperatingSystem=!="Windows",
+   lock=testPath["lock"];
+   doTest[#["ExitCode"]&/@CmdStan`Private`runProcesses[
+            Table[{"sh","-c","mkdir '"<>lock<>"' && sleep 0.2 && rmdir '"<>lock<>"'"},{3}],1],
+          {0,0,0}]];
+
+(* every file written by a chain is numbered *)
+chainOpt=SetStanOption[SetStanOption[opt,"output.file",testPath["diag.csv"]],"output.diagnostic_file",testPath["diagnostic.csv"]];
+RunStanChains[testPath["chains.stan"],chainOpt,2,StanVerbose->False];
+doTest[FileExistsQ/@{testPath["diagnostic_1.csv"],testPath["diagnostic_2.csv"],testPath["diagnostic.csv"]},{True,True,False}];
+
 (* stansummary writes 10 digits, the mean computed here is compared with that accuracy *)
 summary=StanSummary[res];
 doTest[SubsetQ[Keys[summary],{"lp__","x","theta.1","theta.2"}],True];
