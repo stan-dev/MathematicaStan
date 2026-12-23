@@ -49,7 +49,7 @@ model {
 
 
 (* ::Text:: *)
-(*"Non centered": same model, but the sampled variables are eta = (theta - mu)/tau, which are a priori independent of tau.*)
+(*"Non-centered": same model, but the sampled variables are eta = (theta - mu)/tau, which are a priori independent of tau.*)
 
 
 nonCenteredCode="
@@ -138,7 +138,7 @@ report[label_,chains_]:=
 
 
 report["centered    ",centered];
-report["non centered",nonCentered];
+report["non-centered",nonCentered];
 
 
 (* ::Chapter:: *)
@@ -146,7 +146,7 @@ report["non centered",nonCentered];
 
 
 (* ::Text:: *)
-(*Small values of tau (bottom of the plot) are the region the centered version has trouble to reach.*)
+(*Small values of tau (bottom of the plot) are the region the centered version has trouble reaching.*)
 
 
 funnel[chains_,label_]:=
@@ -155,7 +155,7 @@ funnel[chains_,label_]:=
 		 FrameLabel->{"theta[1]","log(tau)"},ImageSize->350];
 
 
-funnelPlot=GraphicsRow[{funnel[centered,"centered"],funnel[nonCentered,"non centered"]},ImageSize->750]
+funnelPlot=GraphicsRow[{funnel[centered,"centered"],funnel[nonCentered,"non-centered"]},ImageSize->750]
 
 
 Export[FileNameJoin[{exampleDir,"funnel.png"}],funnelPlot];

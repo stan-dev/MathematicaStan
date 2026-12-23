@@ -23,7 +23,7 @@ ClearAll @@ Names["CmdStan`*"];
 (*Messages*)
 
 
-CmdStan::cmdStanDirectoryNotDefined="CmdStan directory does not exist, use SetCmdStanDirectory[dir] to define it. This is something like SetCmdStanDirectory[\"~/GitHub/cmdstan/\"]";
+CmdStan::cmdStanDirectoryNotDefined="CmdStan directory does not exist, use SetCmdStanDirectory[dir] to define it. For example: SetCmdStanDirectory[\"~/GitHub/cmdstan/\"]";
 CmdStan::usage="Reserved symbol for error messages";
 CmdStan::incorrectFileExtension="Expected \".`1`\", got \".`2`\"";
 CmdStan::stanExeNotFound="Stan executable \"`1`\" not found.";
@@ -112,20 +112,20 @@ VariationalDefaultOptions=StanOptions[<|"method"->{"variational",<||>}|>];
 (*Files & Directories*)
 
 
-$CmdStanConfigurationFile::usage="User configuration file name. Mainly used to store CmdStan directory.";
+$CmdStanConfigurationFile::usage="User configuration file name. Mainly used to store the CmdStan directory.";
 $CmdStanConfigurationFile=FileNameJoin[{$UserBaseDirectory,"ApplicationData","CmdStanConfigurationFile.txt"}];
 
 
 GetCmdStanDirectoryQ[]:=FileExistsQ[$CmdStanConfigurationFile]&&DirectoryQ[Import[$CmdStanConfigurationFile]]
 
 
-GetCmdStanDirectory::usage="GetCmdStanDirectory[] returns CmdStan directory";
+GetCmdStanDirectory::usage="GetCmdStanDirectory[] returns the CmdStan directory";
 GetCmdStanDirectory[]:=If[!GetCmdStanDirectoryQ[],Message[CmdStan::cmdStanDirectoryNotDefined];$Failed,Import[$CmdStanConfigurationFile]];
 (* Warn as soon as the package is loaded if the directory is not defined *)
 GetCmdStanDirectory[];
 
 
-SetCmdStanDirectory::usage="SetCmdStanDirectory[directory_String] modifies CmdStanDirectory";
+SetCmdStanDirectory::usage="SetCmdStanDirectory[directory_String] sets the CmdStan directory";
 SetCmdStanDirectory[directory_String]:=(Export[$CmdStanConfigurationFile,directory];directory)
 
 
@@ -154,7 +154,7 @@ getDirectory[filename_String] := If[DirectoryName[filename]!="",DirectoryName[fi
 (* Get directory/filename.ext *)
 getDirectoryFileName[filename_String] :=FileNameJoin[{getDirectory[filename], FileNameTake[filename]}];
 
-(* Supports composite extensions, by example /tmp/filename.data.json returns /tmp/filename *)
+(* Supports composite extensions, for example /tmp/filename.data.json returns /tmp/filename *)
 getDirectoryFileNameWithoutExt[filename_String] :=FileNameJoin[{getDirectory[filename], removeStanExtension[FileNameTake[filename]]}];
 
 (* modify \\ \[Rule] / in case of Windows OS (because of cygwin that needs / despite running under Windows) *)
@@ -172,7 +172,7 @@ generateStanExecFileName[stanFileName_String] :=
 generateStanDataFileName[stanFileName_String] :=
         Module[{stanDataFileName},
                stanDataFileName = getDirectoryFileNameWithoutExt[stanFileName];
-               stanDataFileName = jeffPatterson[stanDataFileName]; (* not sure: to check *)
+               stanDataFileName = jeffPatterson[stanDataFileName]; (* not sure: to be checked *)
                stanDataFileName = stanDataFileName <> ".data.json";
                stanDataFileName            
         ];
@@ -183,7 +183,7 @@ generateStanOutputFileName[stanFileName_String,processId_Integer?NonNegative] :=
                If[processId>0,
                   stanOutputFileName = stanOutputFileName <> "_" <> ToString[processId]
                ];
-               stanOutputFileName = jeffPatterson[stanOutputFileName]; (* not sure: to check *)
+               stanOutputFileName = jeffPatterson[stanOutputFileName]; (* not sure: to be checked *)
                stanOutputFileName = stanOutputFileName <> ".csv";
                
                stanOutputFileName          
@@ -194,7 +194,7 @@ generateStanOutputFileName[stanFileName_String,processId_Integer?NonNegative] :=
 (*Stan code*)
 
 
-ExportStanCode::usage="ExportStanCode[stanCodeFileName_String, stanCode_String] exports Stan code, return filename WITH path (MMA export generally only returns the file name)";
+ExportStanCode::usage="ExportStanCode[stanCodeFileName_String, stanCode_String] exports the Stan code and returns the file name WITH its path (Mathematica's Export generally only returns the file name)";
 
 ExportStanCode[stanCodeFileName_String, stanCode_String]:=
         Module[{dirStanCodeFileName, code, oldCode},
@@ -223,7 +223,7 @@ ExportStanCode[stanCodeFileName_String, stanCode_String]:=
 (*Stan code compilation*)
 
 
-CompileStanCode::usage = "CompileStanCode[stanCodeFileName_String,opts] generates Stan executable (takes some time). Default options {StanVerbose -> True}";
+CompileStanCode::usage = "CompileStanCode[stanCodeFileName_String,opts] generates the Stan executable (this takes some time). Default option: {StanVerbose -> True}";
 
 Options[CompileStanCode] = {StanVerbose -> True};
 
@@ -314,7 +314,7 @@ ExportStanData[stanFileName_String,data_Association]:=
 
 
 (* ::Subchapter:: *)
-(*Stan option management (Refactoring: simplify and use StanOption[Association]*)
+(*Stan option management (Refactoring: simplify and use StanOptions[Association])*)
 
 
 (* ::Section:: *)
@@ -357,7 +357,7 @@ splitOptionString[keys_String]:=StringSplit[keys,"."];
 
 
 (* ::Section:: *)
-(*Check option (it it exists)*)
+(*Check option (if it exists)*)
 
 
 (* ::Text:: *)
@@ -372,7 +372,7 @@ stanOptionExistsQ[StanOptions[opt_Association],{keys__String}]:=
         Module[{status},foldWhile[Last[#1][#2]&,(status=KeyExistsQ[Last[#1],#2])&,{"",opt},{keys}];status]
 
 
-StanOptionExistsQ::usage="StanOptionExistsQ[opt_StanOptions,optionString_String] check if the option exists";
+StanOptionExistsQ::usage="StanOptionExistsQ[opt_StanOptions,optionString_String] checks if the option exists.";
 StanOptionExistsQ[opt_StanOptions,optionString_String]:=stanOptionExistsQ[opt,splitOptionString[optionString]];
 
 
@@ -388,7 +388,7 @@ getStanOption[StanOptions[opt_Association],{keys__String}]:=
 getStanOptionValue[opt_StanOptions,{keys__String}]:=With[{result=getStanOption[opt,{keys}]},If[result===$Failed,result,First[result]]];
 
 
-GetStanOption::usage="GetStanOption[opt_StanOptions, optionString_String] return Stan option value, $Failed if the option is not defined";
+GetStanOption::usage="GetStanOption[opt_StanOptions, optionString_String] returns the Stan option value, or $Failed if the option is not defined.";
 
 GetStanOption[opt_StanOptions, optionString_String]:=getStanOptionValue[opt,splitOptionString[optionString]];
 
@@ -398,7 +398,7 @@ GetStanOption[opt_StanOptions, optionString_String]:=getStanOptionValue[opt,spli
 
 
 (* ::Text:: *)
-(*Compared to the SO answer the Merge associated function nestedMerge[] merge the assoc[[All, 2]] association, value is set to the last not Null element (this is the role of nestedMergeHelper[])*)
+(*Compared to the SO answer, the function nestedMerge[] used by Merge merges the assoc[[All, 2]] associations, and the value is set to the last non Null element (this is the role of nestedMergeHelper[])*)
 
 
 nestedMerge[assoc : {__Association}] := Merge[assoc, nestedMerge];
@@ -412,7 +412,7 @@ setStanOption[StanOptions[org_Association], {keys__String}, value_] := Module[{t
                                                                        ];
 
 
-SetStanOption::usage="SetStanOption[opt_StanOptions, optionString_String, value_] add or overwrite the given Stan option.";
+SetStanOption::usage="SetStanOption[opt_StanOptions, optionString_String, value_] adds or overwrites the given Stan option.";
 SetStanOption[opt_StanOptions, optionString_String, value_] := setStanOption[opt,splitOptionString[optionString],value];
 
 
@@ -433,7 +433,7 @@ removeStanOption[StanOptions[org_Association], {keys__,last_}]:=
         ];
 
 
-RemoveStanOption::usage="RemoveStanOption[opt_StanOptions, optionString_String] remove the given option.";
+RemoveStanOption::usage="RemoveStanOption[opt_StanOptions, optionString_String] removes the given option.";
 
 RemoveStanOption[opt_StanOptions, optionString_String]:=removeStanOption[opt,splitOptionString[optionString]];
 
@@ -499,7 +499,7 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
                   If[!FileExistsQ[dataFileName], Message[CmdStan::stanDataFileNotFound, dataFileName]; Return[$Failed]]
                ];
                
-               (* Generat Output file name *)
+               (* Generate output file name *)
                mutableOption = completeStanOptionWithOutputFileName[stanFileName, mutableOption, 0]; (* 0 means -> only ONE output (sequential) *)
                
                (* Extract stanOptions and compute! *)
@@ -527,7 +527,7 @@ StanResult::usage="A structure to store Stan Result";
 
 
 (* ::Section:: *)
-(*Helper for pretty prints of variables*)
+(*Helper for pretty printing of variables*)
 
 
 makePairNameIndex[varName_String]:=StringSplit[varName,"."] /. {name_String,idx___}:> {name,ToExpression /@ {idx}};
@@ -549,7 +549,7 @@ varNameAsString[data_Association]:=
 (*Import routine*)
 
 
-ImportStanResult::usage="ImportStanResult[outputCSV_?StringQ] import csv stan output file and return a StanResult structure. Warmup iterations (save_warmup option) are not part of the draws, they are stored in result[[1]][\"internal\"][\"warmup\"].";
+ImportStanResult::usage="ImportStanResult[outputCSV_?StringQ] imports a Stan CSV output file and returns a StanResult structure. Warmup iterations (save_warmup option) are not part of the draws; they are stored in result[[1]][\"internal\"][\"warmup\"].";
 
 (* CmdStan writes "nan", "inf" and "-inf", which Import leaves as strings *)
 specialValue["nan" | "-nan"] := Indeterminate;
@@ -637,9 +637,9 @@ Format[StanResult[opt_Association]]:="     file: "<>opt["filename"]<>"\n     met
 
 
 (* ::Text:: *)
-(*Given an association try to find the value from the key*)
-(*If the key does not exist try to find an array (in the form of key.X.X...)*)
-(*If does not exit $Failed*)
+(*Given an association, try to find the value from the key*)
+(*If the key does not exist, try to find an array (in the form of key.X.X...)*)
+(*If it does not exist, return $Failed*)
 
 
 createArray[data_Association,varName_String]:=
@@ -672,8 +672,8 @@ GetStanResult[(f_Function|f_Symbol),result_StanResult,parameterName_String] := M
 
 
 GetStanResultMeta::usage=
-"GetStanResultMeta[res_StanResult,metaName_String] return meta data form its name."<>
-                                                                                   "\nGetStanResultMeta[(f_Function|f_Symbol),result_StanResult,metaName_String] returns the f[meta] form its name.";
+"GetStanResultMeta[res_StanResult,metaName_String] returns the metadata from its name."<>
+                                                                                   "\nGetStanResultMeta[(f_Function|f_Symbol),result_StanResult,metaName_String] returns f[meta] from its name.";
 GetStanResultMeta[result_StanResult,metaName_String] := getStanResult[First[result]["meta"],metaName];
 GetStanResultMeta[(f_Function|f_Symbol),result_StanResult,metaName_String] := Map[f,GetStanResultMeta[result,metaName],{-2}];
 
@@ -704,11 +704,11 @@ StanResultMetaKeys::usage="StanResultMetaKeys[result_StanResult] returns the lis
 StanResultMetaKeys[result_StanResult]:=stanResultKeys[result,"meta"];
 
 
-StanResultReducedKeys::usage="StanResultReducedKeys[result_StanResult] returns the list of parameter names. Attention for arrays param.X or param.X.X returns only the prefix \"param\"";
+StanResultReducedKeys::usage="StanResultReducedKeys[result_StanResult] returns the list of parameter names. Note: for arrays param.X or param.X.X, returns only the prefix \"param\"";
 StanResultReducedKeys[result_StanResult]:=stanResultReducedKeys[result,"parameter"];
 
 
-StanResultReducedMetaKeys::usage="StanResultReducedMetaKeys[result_StanResult] returns the list of meta parameter names. Attention for arrays param.X or param.X.X returns only the prefix \"param\"";
+StanResultReducedMetaKeys::usage="StanResultReducedMetaKeys[result_StanResult] returns the list of meta parameter names. Note: for arrays param.X or param.X.X, returns only the prefix \"param\"";
 StanResultReducedMetaKeys[result_StanResult]:=stanResultReducedKeys[result,"meta"];
 
 

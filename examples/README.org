@@ -19,7 +19,7 @@ its figure next to the script.
 
 [[file:eight_schools/eight_schools.wls][eight_schools/eight_schools.wls]] runs four chains of a hierarchical
 model, computes R-hat and counts the divergent transitions, then
-compares the centered and non centered parameterizations.
+compares the centered and non-centered parameterizations.
 
 Features shown: several chains (="id"= and ="output.file"= options),
 sampler diagnostics with =GetStanResultMeta=, array parameters.
@@ -28,7 +28,7 @@ sampler diagnostics with =GetStanResultMeta=, array parameters.
 
 ** Change point detection
 
-[[file:change_point/change_point.wls][change_point/change_point.wls]] finds the day where the rate of a series
+[[file:change_point/change_point.wls][change_point/change_point.wls]] finds the day on which the rate of a series
 of counts changes. The discrete switch day is summed out in Stan and
 its posterior distribution is computed in the =generated quantities=
 block.

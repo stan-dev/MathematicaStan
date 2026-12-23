@@ -122,7 +122,7 @@ optimum=solve[studentExe,OptimizeDefaultOptions,"optimize"];
 variational=solve[studentExe,VariationalDefaultOptions,"variational"];
 
 
-(* Optimization gives one point, the two other methods give samples *)
+(* Optimization gives one point, the other two methods give samples *)
 Do[Print[name," optimize = ",First[GetStanResult[optimum,name]],
 	 " | variational = ",GetStanResult[Mean,variational,name]," +/- ",GetStanResult[StandardDeviation,variational,name],
 	 " | sample = ",GetStanResult[Mean,studentFit,name]," +/- ",GetStanResult[StandardDeviation,studentFit,name]],

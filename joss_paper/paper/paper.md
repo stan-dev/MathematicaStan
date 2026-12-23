@@ -19,11 +19,11 @@ bibliography: paper.bib
 # Summary
 
 MathematicaStan [@picaud18_mathem_mathem_stan] is an interface to
-`CmdStan`, the command line interface to Stan. It integrates the power
+`CmdStan`, the command-line interface to Stan. It integrates the power
 of the probabilistic programming language Stan [@gelman15_stan]
 seamlessly into the Mathematica environment. Probabilistic programming
 has gained significant traction in various fields for its ability to
-model complex systems and make probabilistic inferences. Stan, offers
+model complex systems and make probabilistic inferences. Stan offers
 an efficient and robust platform for Bayesian inference. Mathematica,
 a comprehensive computational tool, provides a rich environment for
 symbolic computation and visualization. MathematicaStan bridges the
@@ -33,7 +33,7 @@ capabilities of Stan within Mathematica's familiar interface.
 # Statement of need
 
 The development of MathematicaStan was necessitated by the absence of
-an interface with Mathematica within the existing ecosystem of Stan
+an interface for Mathematica within the existing ecosystem of Stan
 wrappers. Although several interfaces for Stan existed, including
 those for R, Python, shell, MATLAB, Julia, and Stata, there was a
 notable gap in connectivity with Mathematica. MathematicaStan was
@@ -98,7 +98,7 @@ flip a biased coin and aim to estimate the probability $p$ of getting
 heads. The outcome of each flip, $X \in \{0,1\}$, follows a Bernoulli
 distribution, with $X=1$ representing a heads result. In a Bayesian
 framework, instead of assuming a fixed value for $p$, we treat $p$ as
-a random variable. For simplicity, we assume that $p$ follows an
+a random variable. For simplicity, we assume that $p$ follows a
 uniform distribution over the interval $[0,1]$.
 
 
@@ -110,8 +110,8 @@ The first step is to translate this problem into the Stan language
 blocks](https://mc-stan.org/docs/reference-manual/blocks.html) for
 further details concerning Stan programs).
 
-The data is an array containing our experiment result. A sequence of
-$0$ or $1$ obtained after having flipped the coin $N$ times:
+The data is an array containing the results of our experiment: a sequence of
+$0$s and $1$s obtained by flipping the coin $N$ times:
 
 ```stan
 data { 
@@ -120,7 +120,7 @@ data {
 } 
 ``` 
 
-Here the parameter block is reduced to an unique real number $p \in
+Here the parameter block is reduced to a single real number $p \in
 [0,1]$. The parameters are the quantities that are sampled by Stan.
 
 ```stan
@@ -128,7 +128,7 @@ parameters {
   real<lower=0, upper=1> p;
 }
 ```
-The model is 
+The model is:
 ```stan
 model {
   p ~ uniform(0, 1);
@@ -142,7 +142,7 @@ Mathematica, you must first load the package:
 ```mathematica 
 <<CmdStan`
 ```
-Then save the Stan program
+Then, save the Stan program:
 ```mathematica 
 stanCode = "
 data { 
@@ -169,8 +169,8 @@ it:
 stanExeFile = CompileStanCode[stanCodeFile]
 ```
 
-This operation, transforms the Stan program into a C++ code which is
-then compiled to get an executable `my_program` (or `my_program.exe`
+This operation transforms the Stan program into C++ code, which is
+then compiled to produce an executable `my_program` (or `my_program.exe`
 for Windows users).
 
 To use this executable, you need to create an input data file. In this
@@ -195,7 +195,7 @@ which generates these input samples ($44$ heads, $56$ tails):
 ```
 
 To save these input samples in order to use them to infer $p$, you
-must execute this command that will create the `my_program.data.json`
+must execute this command, which creates the `my_program.data.json`
 data file.
 
 ```mathematica
@@ -253,7 +253,7 @@ Legended[p,
  LineLegend[{Orange, Black}, {"Sample histogram", "Theory"}]]
 ```
 
-You get this figure (as a reminder the true $p$ value used to generate
+You get this figure (as a reminder, the true $p$ value used to generate
 the $100$ input samples was $p=0.4$).
 
 ![Histogram of the generated samples](./fig100.png){ width=70% }

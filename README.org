@@ -38,12 +38,12 @@
 
 * Introduction
 
-*MathematicaStan* is a package to interact with [[http://mc-stan.org/interfaces/cmdstan][CmdStan]] from
+*MathematicaStan* is a package for interacting with [[http://mc-stan.org/interfaces/cmdstan][CmdStan]] from
 Mathematica. 
 
-It is developed under *Linux* and is compatible with *Mathematica v11+*
+It is developed under *Linux* and is compatible with *Mathematica v11+*.
 
-It should work under *MacOS* and also under *Windows*.
+It should work under *macOS* and also under *Windows*.
 
 *Author & contact:* picaud.vincent at gmail.com
 
@@ -76,11 +76,11 @@ It should work under *MacOS* and also under *Windows*.
 
 *New MathematicaStan version 2.2!*
 
-*Package test with last CmdStan v2.35.0, Mathematica 11.2, Linux*
+*Package tested with the latest CmdStan v2.35.0, Mathematica 11.2, Linux*
 
-- Add some screenshots to the install procedure section
+- Add some screenshots to the installation section
   
-- CmdStan syntax changes have been included :
+- CmdStan syntax changes have been taken into account:
   |----------------------------+-----------------------------------|
   | old                        | current                           |
   |----------------------------+-----------------------------------|
@@ -89,7 +89,7 @@ It should work under *MacOS* and also under *Windows*.
   | int<lower=0,upper=1> y[N]; | array[N] int<lower=0, upper=1> y; |
   |----------------------------+-----------------------------------|
 
-- Check that unit tests and examples work.
+- Checked that unit tests and examples work.
 
 *** 2020-12-21
     
@@ -97,21 +97,21 @@ It should work under *MacOS* and also under *Windows*.
 
 This version has been fixed and should now run under Windows.
 
-I would like to thank *Ali Ghaderi* who had the patience to help me to
+I would like to thank *Ali Ghaderi* who had the patience to help me
 debug the Windows version (I do not have access to this OS). Nothing
 would have been possible without him. All possibly remaining bugs are
 mine.
  
-As a remainder also note that one should not use path/filename with
-spaces (=Make= really does not like that). This consign is also true
-under Linux or MacOS. See [[https://stackoverflow.com/questions/9838384/can-gnu-make-handle-filenames-with-spaces][SO:can-gnu-make-handle-filenames-with-spaces]]
-by example.
+As a reminder, also note that one should not use paths or file names with
+spaces (=Make= really does not like that). This advice also applies
+to Linux and macOS. See [[https://stackoverflow.com/questions/9838384/can-gnu-make-handle-filenames-with-spaces][SO:can-gnu-make-handle-filenames-with-spaces]]
+for example.
 
 *** 2019-06-28 
 
 *New MathematicaStan version 2.0!*
 
-This version uses Mathematica v11 and has been completely refactored
+This version uses Mathematica v11 and has been completely refactored.
 
 *Caveat:* breaking changes!
 
@@ -122,18 +122,18 @@ the [[https://github.com/stan-dev/MathematicaStan/tree/v1][v1 git branch]].
 
 ** The Stan CmdStan shell interface
 
-First you must install [[http://mc-stan.org/interfaces/cmdstan][CmdStan]]. Once this is done you get a directory containing stuff like:
+First, you must install [[http://mc-stan.org/interfaces/cmdstan][CmdStan]]. Once this is done, you get a directory containing something like:
 
 #+BEGIN_EXAMPLE
 bin  doc  examples  Jenkinsfile  LICENSE  make  makefile  README.md  runCmdStanTests.py  src  stan  test-all.sh
 #+END_EXAMPLE
 
-With my configuration *CmdStan* is installed in:
+With my configuration, *CmdStan* is installed in:
 #+BEGIN_EXAMPLE
 ~/ExternalSoftware/cmdstan-2.35.0
 #+END_EXAMPLE
 
-For Windows users it is possibly something like:
+For Windows users, it is probably something like:
 #+BEGIN_EXAMPLE
 C:\\Users\\USER_NAME\\Documents\\R\\cmdstan-?.??.?
 #+END_EXAMPLE
@@ -144,12 +144,12 @@ To install the Mathematica CmdStan package:
 - open the =CmdStan.m= file with Mathematica.
 - install it using the Mathematica Notebook *File->Install* menu.
 
-Fill in the pop-up windows as follows:
+Fill in the pop-up window as follows:
 [[file:figures/install.png]]
 
 ** First run
 
-The first time the package is imported
+The first time the package is imported,
 #+BEGIN_SRC mathematica :eval never
 <<CmdStan`
 #+END_SRC
@@ -158,14 +158,14 @@ you will get an error message:
 CmdStan::cmdStanDirectoryNotDefined: CmdStan directory does not exist, use SetCmdStanDirectory[dir] to define it (with something like SetCmdStanDirectory["~/ExternalSoftware/cmdstan-2.35.0"])
 #+END_EXAMPLE
 
-This is normal as we must define the Stan StanCmd shell interface root directory. 
+This is normal, as we must first define the root directory of the CmdStan shell interface. 
 
-With my configuration this is:
+With my configuration, this is:
 #+BEGIN_SRC matheematica :eval never
 SetCmdStanDirectory["~/ExternalSoftware/cmdstan-2.35.0"]
 #+END_SRC
 
-For Windows user this is certainly something like:
+For Windows users, this is probably something like:
 #+BEGIN_SRC matheematica :eval never
 SetCmdStanDirectory["C:\\Users\\USER_NAME\\Documents\\R\\cmdstan-?.??.?"]
 #+END_SRC
@@ -173,7 +173,7 @@ SetCmdStanDirectory["C:\\Users\\USER_NAME\\Documents\\R\\cmdstan-?.??.?"]
 [[file:figures/Install_SetDir.png]]
 
 *Note:* this location is recorded in the =$CmdStanConfigurationFile= file
- and you will not have to redefine it every time you import the
+ so you will not have to redefine it every time you import the
  CmdStan package.
 
 
@@ -181,10 +181,10 @@ SetCmdStanDirectory["C:\\Users\\USER_NAME\\Documents\\R\\cmdstan-?.??.?"]
 
 ** Introduction
 
-You can use the file =tutorial.wls= or manually follow the instruction
+You can use the file =tutorial.wls= or manually follow the instructions
 below.
 
-Import the package as usual
+Import the package as usual:
 
 #+BEGIN_SRC mathematica :eval never
 <<CmdStan`
@@ -202,7 +202,7 @@ This package defines these functions (and symbols):
 | ExportStanData      | ImportStanResult       | SetCmdStanDirectory  | StanResultKeys     | VariationalDefaultOptions |
 | GetCmdStanDirectory | OptimizeDefaultOptions | SetStanOption        | StanResultMetaKeys | $CmdStanConfigurationFile |
 
-For this tutorial we use a simple [[https://mc-stan.org/docs/2_19/stan-users-guide/linear-regression.html][linear regression]] example and we will work in a temporary location:
+For this tutorial we use a simple [[https://mc-stan.org/docs/2_19/stan-users-guide/linear-regression.html][linear regression]] example, and we will work in a temporary location:
 
 #+BEGIN_SRC mathematica :eval never
 SetDirectory[$TemporaryDirectory]
@@ -213,7 +213,7 @@ SetDirectory[$TemporaryDirectory]
 
 ** Stan code 
 
-Define the Stan code
+Define the Stan code:
 #+BEGIN_SRC mathematica :eval never
 stanCode = "data
   {
@@ -232,7 +232,7 @@ stanCode = "data
   }";
 #+END_SRC
 
-and export it
+and export it:
 
 #+BEGIN_SRC mathematica :eval never
 stanCodeFile = ExportStanCode["linear_regression.stan", stanCode]
@@ -243,12 +243,12 @@ stanCodeFile = ExportStanCode["linear_regression.stan", stanCode]
 
 ** Code compilation
 
-Stan code compilation is performed by 
+Stan code compilation is performed by: 
  #+BEGIN_SRC mathematica :eval never
 stanExeFile = CompileStanCode[stanCodeFile] (* Attention: this takes some time *)
  #+END_SRC
 
-With my configuration I get
+With my configuration, I get:
  #+BEGIN_EXAMPLE
 make: Entering directory '/home/picaud/ExternalSoftware/cmdstan-2.35.0'
 
@@ -264,7 +264,7 @@ g++ -std=c++1y -pthread -Wno-sign-compare     -O3 -I src -I stan/src -I stan/lib
 make: Leaving directory '/home/picaud/ExternalSoftware/cmdstan-2.35.0'
  #+END_EXAMPLE
 
-*Note:* if you do not want to have information printed you can use the =StanVerbose= option:
+*Note:* if you do not want any information to be printed, you can use the =StanVerbose= option:
 
  #+BEGIN_SRC mathematica :eval never
 stanExeFile = CompileStanCode[stanCodeFile, StanVerbose -> False]
@@ -287,7 +287,7 @@ Show[Plot[α + β*x, {x, Min[X], Max[X]}],
 
 ** Create the =data.json= data file 
 
-The data are stored in a =Association= and then exported thanks to the
+The data are stored in an =Association= and then exported with the
 =ExportStanData= function.
 
 #+BEGIN_SRC mathematica :eval never
@@ -299,11 +299,11 @@ stanDataFile = ExportStanData[stanExeFile, stanData]
 /tmp/linear_regression.data.json
 #+END_EXAMPLE
 
-*Note:* this function returns the created file
-name =/tmp/linear_regression.data.json=. Its first argument, =stanExeFile=
+*Note:* this function returns the name of the created
+file, =/tmp/linear_regression.data.json=. Its first argument, =stanExeFile=
 is simply the Stan executable file name with its path. The
-=ExportStanData[]= function modifies the file name extension and
-replace it with ".data.json", but you can use it with
+=ExportStanData[]= function replaces the file name extension
+with ".data.json", but you can use it with
 any file name:
 #+BEGIN_SRC mathematica :eval never
 CreateDirectory["my_custom_path"]; (* the directory must exist *)
@@ -322,7 +322,7 @@ variationalOptions = SetStanOption[VariationalDefaultOptions, "random.seed", 202
 sampleOptions = SetStanOption[SampleDefaultOptions, "random.seed", 2024];
 #+END_SRC
 
-Let's start by maximizing the likelihood
+Let's start by maximizing the likelihood:
 #+BEGIN_SRC mathematica :eval never
 stanResultFile = RunStan[stanExeFile, optimizeOptions]
 #+END_SRC
@@ -361,12 +361,12 @@ Optimization terminated normally:
   Convergence detected: relative gradient magnitude is below tolerance
 #+END_EXAMPLE
 
-The =stanResultFile= variable contains now the csv result file:
+The =stanResultFile= variable now contains the name of the CSV result file:
 #+BEGIN_EXAMPLE
 /tmp/linear_regression.csv
 #+END_EXAMPLE
 
-*Note:* again, if you do not want to have printed output, use the =StanVerbose->False= option.
+*Note:* again, if you do not want any printed output, use the =StanVerbose->False= option.
 
 #+BEGIN_SRC mathematica :eval never
 stanResultFile = RunStan[stanExeFile, optimizeOptions,StanVerbose->False]
@@ -374,7 +374,7 @@ stanResultFile = RunStan[stanExeFile, optimizeOptions,StanVerbose->False]
 
 *Note:* the method we use is defined by the second argument
 =OptimizeDefaultOptions.= If you want to use Variational Bayes or HMC
-sampling you must use
+sampling, you must use
 
 #+BEGIN_SRC mathematica :eval never
 RunStan[stanExeFile, SetStanOption[variationalOptions, "output.file", FileNameJoin[{Directory[], "variational.csv"}]]]
@@ -389,7 +389,7 @@ RunStan[stanExeFile, SetStanOption[sampleOptions, "output.file", FileNameJoin[{D
 
 ** Load the CSV result file
 
-To load CSV result file, do
+To load the CSV result file, do:
 
 #+BEGIN_SRC mathematica :eval never
 stanResult = ImportStanResult[stanResultFile]
@@ -402,7 +402,7 @@ which prints
 parameter: alpha , beta , sigma 
 #+END_EXAMPLE
 
-To access estimated variable α, β and σ, simply do:
+To access the estimated variables α, β and σ, simply do:
 #+BEGIN_SRC mathematica :eval never
 
 GetStanResultMeta[stanResult, "lp__"]
@@ -420,7 +420,7 @@ which prints:
 {3.08284}
 #+END_EXAMPLE
 
-*Note*: as with likelihood maximization we only have a point estimation,
+*Note*: as likelihood maximization only gives a point estimate,
 the returned values are lists of *one* number.
 
 You can plot the estimated line:
@@ -434,9 +434,9 @@ Show[Plot[{αe + βe*x, α + β*x}, {x, Min[X],Max[X]}, PlotLegends -> "Expressi
 
 ** Run Stan, Variational Bayes
 
-We want to solve the same problem but using variational inference. 
+We want to solve the same problem using variational inference. 
 
-As explained before we must use 
+As explained before, we must use 
 #+BEGIN_SRC mathematica :eval never
 stanResultFile = RunStan[stanExeFile, variationalOptions]
 #+END_SRC
@@ -446,13 +446,13 @@ stanResultFile = RunStan[stanExeFile, optimizeOptions]
 #+END_SRC
 
 However, please note that running this command will erase
-=stanResultFile= which is the file where result are exported. To avoid
-this we can modify the output file name by modifying option values.
+=stanResultFile= which is the file where results are exported. To avoid
+this, we can modify the output file name by modifying option values.
 
 The default option values are stored in the write-protected
 =VariationalDefaultOptions= variable.
 
-To modify them we must first copy this protected symbol:
+To modify them, we must first copy this protected symbol:
 
 #+BEGIN_SRC mathematica :eval never
 myOpt=variationalOptions
@@ -505,7 +505,7 @@ Now we can run Stan:
 #+BEGIN_SRC mathematica :eval never
 myOutputFile=RunStan[stanExeFile, myOpt, StanVerbose -> False]
 #+END_SRC
-which must print:
+which should print:
 #+BEGIN_EXAMPLE
 /tmp/myOutputFile.csv
 #+END_EXAMPLE
@@ -526,12 +526,12 @@ As before you can use:
 GetStanResult[myResult,"alpha"]
 #+END_SRC
 
-to get =alpha= parameter value, but now you will get a list of 1000 sample:
+to get the value of the =alpha= parameter, but now you will get a list of 1000 samples:
 #+BEGIN_EXAMPLE
 {0.248724, 0.366261, ..., ..., 0.124955, 1.95978}
 #+END_EXAMPLE
 
-Instead of the full sample list we are often interested by sample
+Instead of the full sample list we are often interested in the sample
 mean, variance... You can get these quantities as follows:
 
 #+BEGIN_SRC mathematica :eval never
@@ -546,7 +546,7 @@ which prints:
 0.512204
 #+END_EXAMPLE
 
-You can also get the sample hstogram as simply as:
+You can also get the sample histogram as simply as this:
 
 #+BEGIN_SRC mathematica :eval never
 GetStanResult[Histogram, myResult, "alpha"]
@@ -558,17 +558,17 @@ GetStanResult[Histogram, myResult, "alpha"]
 
 *** Overwriting default values
 
-We provide further details concerning option related functions.
+We provide further details concerning option-related functions.
 
-To recap the first step is to perform a copy of the write-protected
-default option values. By example to modify default MCMC option values
+To recap, the first step is to make a copy of the write-protected
+default option values. For example, to modify the default MCMC option values,
 the first step is:
 
 #+BEGIN_SRC mathematica :eval never
   myOpt = sampleOptions
 #+END_SRC
 
-The available option are:
+The available options are:
 #+begin_example
 method = sample (Default)
   sample
@@ -626,7 +626,7 @@ method = sample (Default)
 #+end_example
 you must proceed as follows. For each hierarchy level use a "." as
 separator and do not forget to rewrite "=" with the associated
-value. With our example this gives:
+value. With our example, this gives:
 
 #+BEGIN_SRC mathematica :eval never
 myOpt = SetStanOption[myOpt, "adapt.num_samples", 2000]
@@ -727,7 +727,7 @@ Iteration: 3500 / 3500 [100%]  (Sampling)
                0.147 seconds (Total)
 #+end_example
 
-You can check than the new option values have been taken into account:
+You can check that the new option values have been taken into account:
 #+begin_example
     num_samples = 2000
     num_warmup = 1500
@@ -752,12 +752,12 @@ GetStanOption[myOpt, "algorithm=hmc.engine=nuts.max_depth"]
   1500
   5
   #+END_EXAMPLE
-  *Caveat*: if the option was not defined (by =SetStanOption=) the function
+  *Caveat*: if the option was not defined (by =SetStanOption=), the function
   returns =$Failed=.
 
 *** Erasing customized option values
 
-To erase an option value (and use its default value) use:
+To erase an option value (and use its default value), use:
   #+BEGIN_SRC mathematica :eval never
   myOpt = RemoveStanOption[myOpt, "algorithm=hmc.engine=nuts.max_depth"]
   #+END_SRC
@@ -770,10 +770,10 @@ To erase an option value (and use its default value) use:
 
 ** Parameter arrays
 
-By now the parameters alpha, beta, sigma, were *scalars*. We will see
+So far, the parameters alpha, beta and sigma were *scalars*. We will see
 how to handle parameters that are vectors or matrices. 
 
-We use second section of the [[https://mc-stan.org/docs/2_19/stan-users-guide/linear-regression.html][linear regression]] example, entitled
+We use the second section of the [[https://mc-stan.org/docs/2_19/stan-users-guide/linear-regression.html][linear regression]] example, entitled
 "Matrix notation and Vectorization".
 
 The β parameter is now a vector of size K. 
@@ -800,8 +800,8 @@ stanExeFile = CompileStanCode[stanCodeFile];
 
 ** Simulated data
 
-Here we use {x,x²,x³} as predictors, with their coefficients
-β = {2,0.1,0.01} so that the model is 
+Here, we use {x,x²,x³} as predictors, with their coefficients
+β = {2,0.1,0.01}, so that the model is 
 
 y = α + β1 x + β2 x² + β3 x³ + ε
 
@@ -826,7 +826,7 @@ The expression
 y = α + β1 x + β2 x² + β3 x³ + ε
 
 is convenient for random variable manipulations. However in practical
-computations where we have to evaluate:
+computations, where we have to evaluate:
 
 y[i] = α + β1 x[i] + β2 (x[i])² + β3 (x[i])³ + ε[i], for i = 1..N
 
@@ -834,18 +834,18 @@ it is more convenient to rewrite this in a "vectorized form":
 
 *y* = *α* + *X.β* + *ε*
 
-where *X* is a KxN matrix of columns X[:,j] = j th-predictor = (x[:])^j
-and *α* a vector of size N with constant components = α.
+where *X* is a NxK matrix whose columns are X[:,j] = j-th predictor = (x[:])^j
+and *α* is a vector of size N whose components are all equal to α.
 
-Thus data is exported as follows:
+Thus, the data is exported as follows:
 
 #+BEGIN_SRC mathematica :eval never 
 stanData = <|"N" -> n, "K" -> 3, "x" -> Transpose[{X,X^2,X^3}], "y" -> Y|>;
 stanDataFile = ExportStanData[stanExeFile, stanData]
 #+END_SRC
 
-*Note:* as Mathematica stores its matrices rows by rows (the C
- language convention) we have to transpose ={X,X^2,X^3}= to get the
+*Note:* as Mathematica stores its matrices row by row (the C
+ language convention), we have to transpose ={X,X^2,X^3}= to get the
  right matrix X.
 
 ** Run Stan, HMC sampling
@@ -937,7 +937,7 @@ As before,
 stanResult = ImportStanResult[stanResultFile]
 #+END_SRC
 
-load the generated CSV file and prints:
+loads the generated CSV file and prints:
 
 #+BEGIN_EXAMPLE
      file: /tmp/linear_regression_vect.csv
@@ -945,19 +945,19 @@ load the generated CSV file and prints:
 parameter: alpha , beta 3, sigma 
 #+END_EXAMPLE
 
-Compared to the scalar case, the important thing to notice is the =beta 3=. That means that β is not a scalar anymore but a vector of size 3
+Compared to the scalar case, the important thing to notice is the =beta 3=. It means that β is not a scalar anymore but a vector of size 3.
 
-*Note*: here β is a vector, but if it had been a 3x5 matrix we would
- have had =β 3x5= printed instead.
+*Note*: here β is a vector, but if it had been a 3x5 matrix,
+ =beta 3x5= would have been printed instead.
 
 A call to 
 #+BEGIN_SRC mathematica :eval never
 GetStanResult[stanResult, "beta"]
 #+END_SRC
 returns a vector of size 3 but where each component is a list of 1000
-sample (for β1, β2 and β3).
+samples (for β1, β2 and β3).
 
-As before it generally useful to summarize this sample with function like mean or histogram:
+As before, it is generally useful to summarize these samples with functions like the mean or the histogram:
 
 #+BEGIN_SRC mathematica :eval never
 GetStanResult[Mean, stanResult, "beta"]
@@ -973,7 +973,7 @@ and plots:
 [[file:figures/linReg2Histo.png][file:./figures/linReg2Histo.png]]
 
 
-This is the moment to digress about Keys. If you try:
+This is a good time for a digression about keys. If you try:
 #+BEGIN_SRC mathematica :eval never
 StanResultKeys[stanResult]
 StanResultMetaKeys[stanResult]
@@ -986,11 +986,11 @@ this will print:
 #+END_EXAMPLE
 
 These functions are useful to get the complete list of keys. Note
-that, as β is an 1D-array of size 1 we have =beta.1, beta.2, beta.3=. If
-β was a NxM matrix, the list of keys would have been: =beta.1.1,
+that, as β is a 1D array of size 3, we have =beta.1, beta.2, beta.3=. If
+β were an NxM matrix, the list of keys would have been: =beta.1.1,
 beta.1.2,... beta.N.M=.
 
-There is also *reduced keys* functions:
+There are also *reduced keys* functions:
 
 #+BEGIN_SRC mathematica :eval never
 StanResultReducedKeys[stanResult]
@@ -1004,8 +1004,8 @@ which print
 {"lp__", "accept_stat__", "stepsize__", "treedepth__", "n_leapfrog__", "divergent__", "energy__"}
 #+END_EXAMPLE
 
-As you can see the *reduced keys* functions collect and discard indices
-to keys associated to arrays.
+As you can see the *reduced keys* functions discard the indices of the keys
+associated with arrays and remove duplicates.
 
 When accessing a parameter you can work at the component level or globally:
 #+BEGIN_SRC mathematica :eval never
