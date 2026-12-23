@@ -53,10 +53,13 @@ It should work under *MacOS* and also under *Windows*.
 
 *New MathematicaStan version 3.0!*
 
+*Package tested with CmdStan v2.35.0 and v2.38.0, Mathematica 11.2, Linux*
+
 *Breaking change:* =ExportStanData= now writes a JSON file =name.data.json= instead of an RDump file =name.data.R=, and =RunStan= looks for =name.data.json= by default. To keep using an existing =.data.R= file, give its name with =SetStanOption[opt,"data.file",...]=.
 
 *Bug fixes*
 
+- =RunStan= no longer requires a data file for a model without data.
 - =ImportStanResult= no longer drops the draws whose =lp__= value is written without decimal point.
 - Variational inference: the first row of the CSV file (the mean of the approximation) is no longer counted as a draw. It is stored in ="internal"= under ="variational_mean"=.
 - =ExportStanData= writes numbers in a form CmdStan can read, supports arrays of any rank, and returns =$Failed= on unsupported data.
@@ -297,6 +300,7 @@ is simply the Stan executable file name with its path. The
 replace it with ".data.json", but you can use it with
 any file name:
 #+BEGIN_SRC mathematica :eval never
+CreateDirectory["my_custom_path"]; (* the directory must exist *)
 ExportStanData["my_custom_path/my_custom_filename.data.json",stanData]
 #+END_SRC
 

@@ -29,8 +29,6 @@ CmdStan::incorrectFileExtension="Expected \".`1`\", got \".`2`\"";
 CmdStan::stanExeNotFound="Stan executable \"`1`\" not found.";
 CmdStan::stanOutputFileNotFound="Stan output file \"`1`\" not found.";
 CmdStan::stanDataFileNotFound="Stan data file \"`1`\" not found.";
-CmdStan::OSsupport="MathematicaStan does not support this OS=`1`";
-CmdStan::optionSupport="The option \"`1`\" is not supported in this context";
 CmdStan::unsupportedData="Cannot export variable \"`1`\": only real numbers and regular arrays of real numbers are supported.";
 CmdStan::stanOutputFileInvalid="Stan output file \"`1`\" has no draws or is truncated.";
 CmdStan::pathWithSpace="Make does not support spaces in path: \"`1`\".";
@@ -485,15 +483,21 @@ RunStan::usage="RunStan[stanFileName_String, stanOption_StanOptions, opts : Opti
 Options[RunStan] = {StanVerbose -> True};
 
 RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
-        Module[{pathExecFileName, mutableOption, command, output, verbose, runprocessResult },
+        Module[{pathExecFileName, dataFileName, mutableOption, command, verbose, runprocessResult },
                (* Generate Executable file name (absolute path) 
                 *)
                pathExecFileName = generateStanExecFileName[stanFileName];
                If[!FileExistsQ[pathExecFileName], Message[CmdStan::stanExeNotFound, pathExecFileName]; Return[$Failed]];
                
-               (* Generate Data file name (absolute path) and add it to stanOption list *)
-               mutableOption = completeStanOptionWithDataFileName[pathExecFileName, stanOption];
-               If[mutableOption === $Failed, Return[$Failed]];
+               (* Data file: the one given by the option, which must exist, otherwise the
+                * default one, only if it exists (a model may have no data) *)
+               mutableOption = stanOption;
+               dataFileName = GetStanOption[stanOption,"data.file"];
+               If[dataFileName === $Failed,
+                  If[FileExistsQ[generateStanDataFileName[pathExecFileName]],
+                     mutableOption = completeStanOptionWithDataFileName[pathExecFileName, stanOption]],
+                  If[!FileExistsQ[dataFileName], Message[CmdStan::stanDataFileNotFound, dataFileName]; Return[$Failed]]
+               ];
                
                (* Generat Output file name *)
                mutableOption = completeStanOptionWithOutputFileName[stanFileName, mutableOption, 0]; (* 0 means -> only ONE output (sequential) *)

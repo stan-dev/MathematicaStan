@@ -393,6 +393,18 @@ res=ImportStanResult[RunStan[testPath["order.stan"],opt,StanVerbose->False]];
 doTest[Map[First[GetStanResult[res,#]]&,{"m23","m12","a211","a112","t"}]=={6,2,211,112,1},True];
 
 
+(* ::Subchapter:: *)
+(*Data file is optional*)
+
+
+code="parameters { real x; } model { x ~ normal(0,1); }";
+ExportStanCode[testPath["nodata.stan"],code];
+CompileStanCode[testPath["nodata.stan"],StanVerbose->False];
+doTest[RunStan[testPath["nodata.stan"],OptimizeDefaultOptions,StanVerbose->False],testPath["nodata.csv"]];
+(* a data file given by the option must exist *)
+doTest[RunStan[testPath["nodata.stan"],SetStanOption[OptimizeDefaultOptions,"data.file",testPath["none.data.json"]],StanVerbose->False],$Failed];
+
+
 (* ::Chapter:: *)
 (*Results*)
 
