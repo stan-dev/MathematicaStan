@@ -1,5 +1,5 @@
 #+OPTIONS: toc:nil todo:nil pri:nil tags:nil ^:nil tex:t
-#+TITLE: MathematicaStan v3.0
+#+TITLE: MathematicaStan v3.1
 #+SUBTITLE: A Mathematica (v11+) package to interact with CmdStan
 #+AUTHOR: Picaud Vincent
 
@@ -8,12 +8,15 @@
 * Table of contents                                            :TOC_3:noexport:
 - [[#introduction][Introduction]]
   - [[#news][News]]
+    - [[#2026-12-23][2026-12-23]]
+    - [[#2026-12-23-1][2026-12-23]]
     - [[#2024-08-13][2024-08-13]]
     - [[#2020-12-21][2020-12-21]]
     - [[#2019-06-28][2019-06-28]]
 - [[#installation][Installation]]
   - [[#the-stan-cmdstan-shell-interface][The Stan CmdStan shell interface]]
   - [[#the-mathematica-cmdstan-package][The Mathematica CmdStan package]]
+  - [[#as-a-paclet][As a paclet]]
   - [[#first-run][First run]]
 - [[#tutorial-1-linear-regression][Tutorial 1, linear regression]]
   - [[#introduction-1][Introduction]]
@@ -35,6 +38,7 @@
   - [[#run-stan-hmc-sampling][Run Stan, HMC sampling]]
   - [[#load-the-csv-result-file-1][Load the CSV result file]]
 - [[#several-chains-summary-and-diagnostics][Several chains, summary and diagnostics]]
+- [[#other-methods][Other methods]]
 - [[#unit-tests][Unit tests]]
 
 * Introduction
@@ -50,6 +54,18 @@ It should work under *macOS* and also under *Windows*.
 
 ** News
    
+*** 2026-12-23
+
+*New MathematicaStan version 3.1!*
+
+*Package tested with CmdStan v2.35.0 and v2.38.0, Mathematica 11.2, Linux*
+
+- New methods: =PathfinderDefaultOptions=, =LaplaceDefaultOptions= and =GenerateQuantitiesDefaultOptions=.
+- =ImportStanResult= is more than twice as fast on large files.
+- =RunStanChains= gives every chain its own profile file.
+- The package can be built as a paclet.
+- Fixed: the examples and the unit tests now run with =wolframscript -file=.
+
 *** 2026-12-23
 
 *New MathematicaStan version 3.0!*
@@ -107,7 +123,7 @@ This version has been fixed and should now run under Windows.
 
 I would like to thank *Ali Ghaderi* who had the patience to help me
 debug the Windows version (I do not have access to this OS). Nothing
-would have been possible without him. All possibly remaining bugs are
+would have been possible without him. Any remaining bugs are
 mine.
  
 As a reminder, also note that one should not use paths or file names with
@@ -154,6 +170,22 @@ To install the Mathematica CmdStan package:
 
 Fill in the pop-up window as follows:
 [[file:figures/install.png]]
+
+** As a paclet
+
+The package can also be built and installed as a paclet:
+
+#+BEGIN_EXAMPLE
+wolframscript -file paclet/build.wls
+#+END_EXAMPLE
+
+then, in Mathematica:
+
+#+BEGIN_SRC mathematica :eval never
+PacletInstall["paclet/CmdStan-3.1.paclet"]
+#+END_SRC
+
+A =CmdStan.m= file installed with *File->Install* takes precedence over the paclet: remove it first.
 
 ** First run
 
@@ -204,13 +236,14 @@ This package defines these functions (and symbols):
 ?CmdStan`*
 #+END_SRC
 
-| CmdStan             | OptimizeDefaultOptions | SetStanOption      | StanResultMetaKeys        |
-| CompileStanCode     | RemoveStanOption       | StanDiagnose       | StanResultReducedKeys     |
-| ExportStanCode      | RunStan                | StanOptionExistsQ  | StanResultReducedMetaKeys |
-| ExportStanData      | RunStanChains          | StanOptions        | StanSummary               |
-| GetCmdStanDirectory | SampleDefaultOptions   | StanResult         | StanVerbose               |
-| GetStanOption       | SetCmdStanDirectory    | StanResultKeys     | VariationalDefaultOptions |
-| GetStanResult       | ImportStanResult       | GetStanResultMeta  | $CmdStanConfigurationFile |
+| CmdStan                          | LaplaceDefaultOptions    | SetCmdStanDirectory | StanResultMetaKeys        |
+| CompileStanCode                  | OptimizeDefaultOptions   | SetStanOption       | StanResultReducedKeys     |
+| ExportStanCode                   | PathfinderDefaultOptions | StanDiagnose        | StanResultReducedMetaKeys |
+| ExportStanData                   | RemoveStanOption         | StanOptionExistsQ   | StanSummary               |
+| GenerateQuantitiesDefaultOptions | RunStan                  | StanOptions         | StanVerbose               |
+| GetCmdStanDirectory              | RunStanChains            | StanResult          | VariationalDefaultOptions |
+| GetStanOption                    | SampleDefaultOptions     | StanResultKeys      | $CmdStanConfigurationFile |
+| GetStanResult                    | ImportStanResult         | GetStanResultMeta   |                           |
 
 For this tutorial we use a simple [[https://mc-stan.org/docs/2_19/stan-users-guide/linear-regression.html][linear regression]] example, and we will work in a temporary location:
 
@@ -1071,6 +1104,23 @@ StanDiagnose[chains];       (* prints the report *)
 #+END_SRC
 
 The columns of the summary depend on the CmdStan version.
+
+* Other methods
+
+=PathfinderDefaultOptions=, =LaplaceDefaultOptions= and =GenerateQuantitiesDefaultOptions= select the other methods of CmdStan. With the model of the first tutorial:
+
+#+BEGIN_SRC mathematica :eval never
+(* Pathfinder, a variational method *)
+pathfinder = ImportStanResult[RunStan[stanExeFile, PathfinderDefaultOptions]];
+
+(* Laplace approximation around the mode, which must be computed with the "jacobian" option *)
+mode = RunStan[stanExeFile, SetStanOption[OptimizeDefaultOptions, "method.jacobian", True]];
+laplace = ImportStanResult[RunStan[stanExeFile, SetStanOption[LaplaceDefaultOptions, "method.mode", mode]]];
+#+END_SRC
+
+=GenerateQuantitiesDefaultOptions= evaluates the =generated quantities= block of a model for the draws of a sampling run, given by the ="method.fitted_params"= option.
+
+By default the output files of the last two methods are named after the method, for instance =linear_regression_laplace.csv=, so that they do not overwrite their input.
 
 * Unit tests
 You can run [[file:tests/CmdStan_test.wl]] to check that everything works

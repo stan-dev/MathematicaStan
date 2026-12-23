@@ -1,7 +1,10 @@
 (* ::Package:: *)
 
 (* The tests use the CmdStan.m of this repository, not an installed one *)
-testSourceDir=If[$InputFileName!="",DirectoryName[$InputFileName],NotebookDirectory[]];
+(* wolframscript -file leaves $InputFileName empty *)
+testSourceDir=Which[$InputFileName!="",DirectoryName[$InputFileName],
+	$Notebooks,NotebookDirectory[],
+	True,DirectoryName[ExpandFileName[First[$ScriptCommandLine]]]];
 packageFile=FileNameJoin[{testSourceDir,"..","CmdStan.m"}];
 
 (* Every file is written into a directory of its own *)
@@ -484,6 +487,57 @@ doTest[KeyExistsQ[StanSummary[ImportStanResult[First[files]]],"x"],True];
 doTest[Quiet[StanSummary[ImportStanResult[RunStan[testPath["chains.stan"],OptimizeDefaultOptions,StanVerbose->False]]]],$Failed];
 doTest[Check[ImportStanResult[{First[files],testPath["nodata.csv"]}],"message",CmdStan::incompatibleChains],"message"];
 doTest[Quiet[RunStanChains[testPath["badinit.stan"],SampleDefaultOptions,2,StanVerbose->False]],$Failed];
+
+
+(* ::Subchapter:: *)
+(*Pathfinder, Laplace approximation and generated quantities*)
+
+
+ExportStanCode[testPath["methods.stan"],"data { int N; array[N] int<lower=0,upper=1> y; } parameters { real<lower=0,upper=1> p; } model { y ~ bernoulli(p); } generated quantities { int y_new = bernoulli_rng(p); }"];
+CompileStanCode[testPath["methods.stan"],StanVerbose->False];
+ExportStanData[testPath["methods"],<|"N"->5,"y"->{0,1,0,0,1}|>];
+run[opt_]:=RunStan[testPath["methods.stan"],SetStanOption[opt,"random.seed",2024],StanVerbose->False];
+
+res=ImportStanResult[run[PathfinderDefaultOptions]];
+doTest[{Length[GetStanResult[res,"p"]],MemberQ[StanResultMetaKeys[res],"lp_approx__"]},{1000,True}];
+
+mode=run[SetStanOption[OptimizeDefaultOptions,"method.jacobian",True]];
+laplace=run[SetStanOption[SetStanOption[LaplaceDefaultOptions,"method.mode",mode],"method.draws",30]];
+doTest[laplace,testPath["methods_laplace.csv"]];
+doTest[Length[GetStanResult[ImportStanResult[laplace],"p"]],30];
+doTest[FileExistsQ[mode],True];
+
+samples=run[SetStanOption[SampleDefaultOptions,"method.num_samples",25]];
+quantities=run[SetStanOption[GenerateQuantitiesDefaultOptions,"method.fitted_params",samples]];
+doTest[quantities,testPath["methods_generate_quantities.csv"]];
+res=ImportStanResult[quantities];
+doTest[{Length[GetStanResult[res,"y_new"]],StanResultKeys[res],StanResultMetaKeys[res]},{25,{"y_new"},{}}];
+
+(* the input of a method is never overwritten *)
+doTest[Quiet[run[SetStanOption[SetStanOption[GenerateQuantitiesDefaultOptions,"method.fitted_params",samples],"output.file",samples]]],$Failed];
+doTest[Length[GetStanResult[ImportStanResult[samples],"p"]],25];
+
+
+(* ::Subchapter:: *)
+(*Profile files of several chains*)
+
+
+ExportStanCode[testPath["prof.stan"],"parameters { real x; } model { profile(\"prior\") { x ~ normal(0,1); } }"];
+CompileStanCode[testPath["prof.stan"],StanVerbose->False];
+RunStanChains[testPath["prof.stan"],SampleDefaultOptions,2,StanVerbose->False];
+doTest[FileExistsQ/@{"profile_1.csv","profile_2.csv"},{True,True}];
+
+
+(* ::Subchapter:: *)
+(*Reading of the output files*)
+
+
+res=importText["special.csv","# comment, with a comma\r\nlp__,a.1,a.2\r\n-1.5e-05,nan,inf\r\n2,-inf,3\r\n"];
+doTest[{GetStanResult[res,"a.1"],GetStanResult[res,"a.2"]},{{Indeterminate,-Infinity},{Infinity,3}}];
+res=importText["plain.csv","# c\nlp__, a\n-1.5e-05, 2\n"];
+doTest[{GetStanResultMeta[res,"lp__"],GetStanResult[res,"a"]},{{-1.5*^-5},{2}}];
+doTest[importText["ragged.csv","lp__,a\n1,2\n3\n"],$Failed];
+doTest[importText["garbage.csv","lp__,a\n1,,2\n"],$Failed];
 
 
 (* ::Chapter:: *)

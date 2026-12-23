@@ -12,3 +12,6 @@
 
 # temporary working files
 tmp/
+
+# built package
+*.paclet

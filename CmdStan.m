@@ -4,7 +4,7 @@
 (* :Context: CmdStan` *)
 (* :Author: Vincent Picaud *)
 (* :Date: 2020 *)
-(* :Package Version: 3.0 *)
+(* :Package Version: 3.1 *)
 (* :Mathematica Version: 11+ *)
 (* :Keywords: Stan, CmdStan, Bayesian *)
 
@@ -36,6 +36,7 @@ CmdStan::compilationFailed="Compilation failed with exit code `1`, see the print
 CmdStan::stanRunFailed="Stan run failed with exit code `1`, see the printed output.";
 CmdStan::missingKey="There is no variable \"`1`\" in the Stan result.";
 CmdStan::incompatibleChains="The output files do not hold the same variables.";
+CmdStan::outputOverwritesInput="The output file \"`1`\" would overwrite the input file of the method.";
 CmdStan::invalidMaxProcesses="\"MaxProcesses\" must be Automatic or a positive integer, not `1`.";
 CmdStan::notSampling="Summary and diagnostics require the result of HMC sampling.";
 CmdStan::toolNotFound="CmdStan tool \"`1`\" not found, run \"make build\" in the CmdStan directory.";
@@ -67,6 +68,9 @@ StanOptions;
 OptimizeDefaultOptions;
 SampleDefaultOptions;
 VariationalDefaultOptions;
+PathfinderDefaultOptions;
+LaplaceDefaultOptions;
+GenerateQuantitiesDefaultOptions;
 
 StanOptionExistsQ;
 GetStanOption;
@@ -119,6 +123,14 @@ VariationalDefaultOptions::usage="Default options for Variational Bayes";
 OptimizeDefaultOptions=StanOptions[<|"method"->{"optimize",<||>}|>];
 SampleDefaultOptions=StanOptions[<|"method"->{"sample",<||>}|>];
 VariationalDefaultOptions=StanOptions[<|"method"->{"variational",<||>}|>];
+
+PathfinderDefaultOptions::usage="Default options for the Pathfinder variational inference";
+LaplaceDefaultOptions::usage="Default options for the Laplace approximation, \"method.mode\" must give the output file of an optimization run with \"method.jacobian\" set to True";
+GenerateQuantitiesDefaultOptions::usage="Default options to evaluate the generated quantities, \"method.fitted_params\" must give the output file of a sampling run";
+
+PathfinderDefaultOptions=StanOptions[<|"method"->{"pathfinder",<||>}|>];
+LaplaceDefaultOptions=StanOptions[<|"method"->{"laplace",<||>}|>];
+GenerateQuantitiesDefaultOptions=StanOptions[<|"method"->{"generate_quantities",<||>}|>];
 
 
 (* ::Subchapter:: *)
@@ -498,7 +510,14 @@ completeStanOptionWithOutputFileName[stanFileName_String, stanOption_StanOptions
                stanOutputFileName = GetStanOption[stanOption,"output.file"];
                
                If[stanOutputFileName === $Failed,
-                  stanOutputFileName = generateStanOutputFileName[stanFileName,processId];
+                  (* the methods reading the result of a previous run get a name of their own,
+                   * by default they would otherwise overwrite their input *)
+                  With[{method = GetStanOption[stanOption,"method"]},
+                       stanOutputFileName = generateStanOutputFileName[
+                               If[MemberQ[{"laplace","generate_quantities"}, method],
+                                  getDirectoryFileNameWithoutExt[stanFileName] <> "_" <> method <> ".stan",
+                                  stanFileName],
+                               processId]];
                ];
                Assert[CheckFileNameExtensionQ[stanOutputFileName, "csv"]];
                
@@ -529,6 +548,11 @@ prepareRun[stanFileName_String, stanOption_StanOptions, processId_Integer] :=
 
                (* Generate output file name, processId 0 means that there is only one output *)
                mutableOption = completeStanOptionWithOutputFileName[stanFileName, mutableOption, processId];
+               With[{outputFileName = GetStanOption[mutableOption,"output.file"]},
+                    If[AnyTrue[{"method.mode", "method.fitted_params"},
+                               With[{input = GetStanOption[mutableOption, #]},
+                                    input =!= $Failed && ExpandFileName[input] === ExpandFileName[outputFileName]] &],
+                       Message[CmdStan::outputOverwritesInput, outputFileName]; Return[$Failed, Module]]];
 
                {Prepend[stanOptionToArgumentList[First[mutableOption]], pathExecFileName],
                 GetStanOption[mutableOption,"output.file"]}
@@ -583,7 +607,12 @@ chainOption[stanOption_StanOptions, id_Integer] :=
         Fold[Function[{opt, key},
                       With[{fileName = GetStanOption[opt, key]},
                            If[fileName === $Failed, opt, SetStanOption[opt, key, numberedFileName[fileName, id]]]]],
-             SetStanOption[stanOption, "id", id],
+             SetStanOption[
+                     If[GetStanOption[stanOption, "output.profile_file"] === $Failed,
+                        (* the default name of CmdStan, numbered below *)
+                        SetStanOption[stanOption, "output.profile_file", "profile.csv"],
+                        stanOption],
+                     "id", id],
              {"output.file", "output.diagnostic_file", "output.profile_file"}];
 
 
@@ -690,10 +719,37 @@ specialValue[x_] := x;
 commentRowQ[row_List] := StringQ[First[row]] && StringStartsQ[First[row], "#"];
 
 
+(* The values of the rows, given as strings. ReadList is much faster than Import, which is only
+ * used for the rows it cannot read, the ones with "nan" or "inf" *)
+readRows[lines_List] :=
+        Module[{stream, rows},
+               stream = StringToStream[StringRiffle[StringReplace[lines, "," -> " "], "\n"]];
+               rows = Quiet[ReadList[stream, Number, RecordLists -> True]];
+               Close[stream];
+               (* one value per field: an empty or unreadable field must not go unnoticed *)
+               If[MatrixQ[rows, NumberQ] && Length[rows] == Length[lines] &&
+                  (StringCount[lines, ","] + 1) === ConstantArray[Length[First[rows]], Length[lines]],
+                  rows,
+                  Map[specialValue, ImportString[StringRiffle[lines, "\n"], "CSV"], {2}]]
+        ];
+
+
+(* The comment lines, the header and the values of an output file *)
+readStanFile[fileName_String] :=
+        Module[{text, lines, table},
+               text = ReadString[fileName];
+               lines = If[StringQ[text], DeleteCases[StringSplit[StringReplace[text, "\r" -> ""], "\n"], ""], {}];
+               table = Select[lines, !StringStartsQ[#, "#"] &];
+               {Select[lines, StringStartsQ[#, "#"] &],
+                If[table === {}, {}, StringTrim[StringSplit[First[table], ","], WhitespaceCharacter | "\""]],
+                If[Length[table] < 2, {}, readRows[Rest[table]]]}
+        ];
+
+
 (* Value of an option as written by CmdStan in the header comments, "#   name = value (Default)" *)
 commentOption[comments_List, name_String, default_String] :=
         Module[{found},
-               found = Flatten[StringCases[First /@ comments,
+               found = Flatten[StringCases[comments,
                                            RegularExpression["^#\\s*" <> name <> " = (\\S+)"] -> "$1"]];
                If[found === {}, default, First[found]]
         ];
@@ -709,19 +765,15 @@ warmupRowCount[comments_List] :=
 
 
 ImportStanResult[outputCSV_?StringQ]:=
-        Module[{rows,comments,table,header,draws,variationalQ,variationalMean,warmupCount,warmup,columns,output},
+        Module[{comments,header,draws,variationalQ,variationalMean,warmupCount,warmup,columns,output},
                If[!CheckFileNameExtensionQ[outputCSV,"csv"],Return[$Failed]];
                If[!FileExistsQ[outputCSV],Message[CmdStan::stanOutputFileNotFound,outputCSV];Return[$Failed];];
 
-               rows=DeleteCases[Import[outputCSV,"CSV"],{}|{""}];
-               comments=Select[rows,commentRowQ];
                (* The first non comment row is the header, all the others are draws *)
-               table=Select[rows,!commentRowQ[#]&];
-               variationalQ=AnyTrue[comments,StringContainsQ[First[#],"method = variational"]&];
-               If[Length[table]<If[variationalQ,3,2]||!SameQ@@(Length/@table),
+               {comments,header,draws}=readStanFile[outputCSV];
+               variationalQ=AnyTrue[comments,StringContainsQ[#,"method = variational"]&];
+               If[Length[draws]<If[variationalQ,2,1]||AnyTrue[draws,Length[#]=!=Length[header]&],
                   Message[CmdStan::stanOutputFileInvalid,outputCSV];Return[$Failed]];
-               header=First[table];
-               draws=Map[specialValue,Rest[table],{2}];
 
                (* For variational inference the first row is the mean of the approximation, not a draw *)
                If[variationalQ,
@@ -744,7 +796,7 @@ ImportStanResult[outputCSV_?StringQ]:=
                output["parameter"]=Association[Select[columns,!StringEndsQ[First[#],"__"]&]];
                output["internal"]=<|"pretty_print_parameter"->varNameAsString[output["parameter"]],
                                     "pretty_print_meta"->varNameAsString[output["meta"]],
-                                    "comments"->StringRiffle[StringJoin@@@Map[ToString,comments,{2}],"\n"]|>;
+                                    "comments"->StringRiffle[comments,"\n"]|>;
                If[variationalQ,
                   output["internal"]=Append[output["internal"],"variational_mean"->AssociationThread[header,variationalMean]]];
                If[warmupCount>0,

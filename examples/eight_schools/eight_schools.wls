@@ -14,7 +14,10 @@
 <<CmdStan`
 
 
-exampleDir=If[$InputFileName!="",DirectoryName[$InputFileName],NotebookDirectory[]];
+(* wolframscript -file leaves $InputFileName empty *)
+exampleDir=Which[$InputFileName!="",DirectoryName[$InputFileName],
+	$Notebooks,NotebookDirectory[],
+	True,DirectoryName[ExpandFileName[First[$ScriptCommandLine]]]];
 workDir=FileNameJoin[{$TemporaryDirectory,"CmdStanExamples","eight_schools"}];
 If[!DirectoryQ[workDir],CreateDirectory[workDir]];
 SetDirectory[workDir];
