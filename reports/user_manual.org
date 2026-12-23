@@ -17,16 +17,16 @@ The sections can be read separately. The README lists the whole interface.
 
 | Situation                                       | Solution                                     | Section                                  |
 |-------------------------------------------------+----------------------------------------------+------------------------------------------|
-| I have never used the package                   | follow a complete example                    | [[id:c53e1992-7972-47a4-8d0d-c8f2e3dbf892][First example]]                        |
-| My data are vectors, matrices or counts         | check the expected shapes                    | [[id:90bb4681-b3e6-4a76-9b6d-a097244c40b2][Preparing the data]]                    |
-| I only want the most likely values, quickly     | optimization, Laplace approximation          | [[id:0ee3ec78-e415-419d-93e3-3488284d034e][Choosing the method]]                  |
-| I want uncertainties                            | sampling                                     | [[id:0ee3ec78-e415-419d-93e3-3488284d034e][Choosing the method]]                  |
-| I want the same numbers at each run             | set the seed                                 | [[id:3e93b702-89e3-4b8b-bbc7-42301c57ea15][Run options]]                          |
-| Stan reports divergent transitions              | raise =adapt.delta=, or rewrite the model    | [[id:c73077d0-ba06-4fe4-8062-af79929be883][Checking a result]]                    |
-| I do not know if my result is right             | several chains, diagnostics, a plot          | [[id:c73077d0-ba06-4fe4-8062-af79929be883][Checking a result]]                    |
-| I want predictions for new points               | generated quantities                         | [[id:0dc9595e-0b27-4211-908a-e2a420daa623][Predictions]]                          |
-| It is too slow                                  | see what costs time                          | [[id:a8be6d4a-331a-4528-b4c5-b5355e670bca][Performance]]                          |
-| Something fails                                 | table of symptoms                            | [[id:3910dabd-d64f-4dd8-854f-7ea69a6d0704][Troubleshooting]]                      |
+| I have never used the package                   | follow a complete example                    | [[#first-example][First example]]                        |
+| My data are vectors, matrices or counts         | check the expected shapes                    | [[#preparing-the-data][Preparing the data]]                    |
+| I only want the most likely values, quickly     | optimization, Laplace approximation          | [[#choosing-the-method][Choosing the method]]                  |
+| I want uncertainties                            | sampling                                     | [[#choosing-the-method][Choosing the method]]                  |
+| I want the same numbers at each run             | set the seed                                 | [[#run-options][Run options]]                          |
+| Stan reports divergent transitions              | raise =adapt.delta=, or rewrite the model    | [[#checking-a-result][Checking a result]]                    |
+| I do not know if my result is right             | several chains, diagnostics, a plot          | [[#checking-a-result][Checking a result]]                    |
+| I want predictions for new points               | generated quantities                         | [[#predictions][Predictions]]                          |
+| It is too slow                                  | see what costs time                          | [[#performance][Performance]]                          |
+| Something fails                                 | table of symptoms                            | [[#troubleshooting][Troubleshooting]]                      |
 
 ** Vocabulary
 
@@ -75,6 +75,7 @@ In the figures, *black* is the truth used to simulate the data, *red* the data, 
 * First example
 :PROPERTIES:
 :ID:       c53e1992-7972-47a4-8d0d-c8f2e3dbf892
+:CUSTOM_ID: first-example
 :END:
 
 *The problem.* A quantity decreases with time: a drug concentration, a temperature, the light of a fluorescent sample. It was measured with noise, and we want its initial value and its decay rate, with uncertainties.
@@ -184,11 +185,12 @@ CmdStan::unsupportedData:
 
 *What to remember.* The band is the uncertainty on the /curve/, not on the measurements: most points do not have to lie inside it, because each one also carries the noise =sigma=.
 
-*Settings to start with:* the default sampling options, a fixed seed, and four chains as soon as the result matters (see [[id:c73077d0-ba06-4fe4-8062-af79929be883][Checking a result]]).
+*Settings to start with:* the default sampling options, a fixed seed, and four chains as soon as the result matters (see [[#checking-a-result][Checking a result]]).
 
 * Preparing the data
 :PROPERTIES:
 :ID:       90bb4681-b3e6-4a76-9b6d-a097244c40b2
+:CUSTOM_ID: preparing-the-data
 :END:
 
 The keys of the association must be the names of the =data= block, and each value must have the declared shape.
@@ -234,6 +236,7 @@ Write =Boole[flag]= for a boolean. Missing values (=Missing[]=) must be removed 
 * Choosing the method
 :PROPERTIES:
 :ID:       0ee3ec78-e415-419d-93e3-3488284d034e
+:CUSTOM_ID: choosing-the-method
 :END:
 
 | Options                    | What you get                                  | When to use it                                |
@@ -244,7 +247,7 @@ Write =Boole[flag]= for a boolean. Missing values (=Missing[]=) must be removed 
 | =VariationalDefaultOptions= | draws from a fitted normal distribution       | large models, approximate answer              |
 | =PathfinderDefaultOptions=  | draws from approximations along the optimization path | large models, starting points         |
 
-On the model of the [[id:c53e1992-7972-47a4-8d0d-c8f2e3dbf892][first example]] we run all five and compare the rate =k=. The Laplace approximation needs the mode first, computed with =method.jacobian= set to =True=.
+On the model of the [[#first-example][first example]] we run all five and compare the rate =k=. The Laplace approximation needs the mode first, computed with =method.jacobian= set to =True=.
 
 #+BEGIN_SRC mathematica :eval never
 run[opt_,name_]:=RunStan[decayExe,
@@ -282,6 +285,7 @@ saveFig["methods",Show[
 * Run options
 :PROPERTIES:
 :ID:       3e93b702-89e3-4b8b-bbc7-42301c57ea15
+:CUSTOM_ID: run-options
 :END:
 
 =SetStanOption[options,name,value]= returns new options, the original ones are unchanged. Levels are separated by dots. =method.= starts the options of the method.
@@ -455,6 +459,7 @@ The columns depend on the CmdStan version (these are the ones of 2.38).
 * Checking a result
 :PROPERTIES:
 :ID:       c73077d0-ba06-4fe4-8062-af79929be883
+:CUSTOM_ID: checking-a-result
 :END:
 
 From the quickest check to the safest one:
@@ -577,6 +582,7 @@ saveFig["wrong_model",GraphicsRow[{
 * Predictions
 :PROPERTIES:
 :ID:       0dc9595e-0b27-4211-908a-e2a420daa623
+:CUSTOM_ID: predictions
 :END:
 
 *The problem.* What will be measured at times 12, 15 and 20? *The idea.* A =generated quantities= block computes, for each draw, a simulated measurement. Its spread contains both the uncertainty on the parameters and the noise.
@@ -650,6 +656,7 @@ saveFig["sets",BoxWhiskerChart[GetStanResult[#,"k"]&/@sets,ChartLabels->{1,2,3,4
 * Performance
 :PROPERTIES:
 :ID:       a8be6d4a-331a-4528-b4c5-b5355e670bca
+:CUSTOM_ID: performance
 :END:
 
 Three things cost time: compiling the model (once), sampling, and reading the files. The figures below are those of one machine, they only give orders of magnitude.
@@ -700,6 +707,7 @@ CmdStan::missingKey: There is no variable "K" in the Stan result.
 * Troubleshooting
 :PROPERTIES:
 :ID:       3910dabd-d64f-4dd8-854f-7ea69a6d0704
+:CUSTOM_ID: troubleshooting
 :END:
 
 | Symptom                                   | Likely cause                                   | Remedy                                             |
@@ -708,11 +716,11 @@ CmdStan::missingKey: There is no variable "K" in the Stan result.
 | =CmdStan::compilationFailed=               | error in the Stan program                      | read the printed lines, they give the line number   |
 | =CmdStan::pathWithSpace=                   | =make= does not accept spaces                  | work in a directory without spaces                  |
 | =CmdStan::stanExeNotFound=                 | the model was not compiled, or compilation failed | =CompileStanCode=                                 |
-| =CmdStan::stanRunFailed=, "mismatch in dimension" | the data do not have the declared shape | [[id:90bb4681-b3e6-4a76-9b6d-a097244c40b2][Preparing the data]]                                |
+| =CmdStan::stanRunFailed=, "mismatch in dimension" | the data do not have the declared shape | [[#preparing-the-data][Preparing the data]]                                |
 | =CmdStan::stanRunFailed=, "Initialization failed" | no valid starting point found           | declare the constraints, or set =init= (number or JSON file) |
-| =CmdStan::stanRunFailed=, "mistyped or misplaced" | wrong option name                       | [[id:3e93b702-89e3-4b8b-bbc7-42301c57ea15][Run options]]                                             |
+| =CmdStan::stanRunFailed=, "mistyped or misplaced" | wrong option name                       | [[#run-options][Run options]]                                             |
 | =CmdStan::stanDataFileNotFound=            | wrong =data.file=                              | give the path returned by =ExportStanData=          |
-| =CmdStan::unsupportedData=                 | ragged array, string, boolean, missing value   | [[id:90bb4681-b3e6-4a76-9b6d-a097244c40b2][Preparing the data]]                                |
+| =CmdStan::unsupportedData=                 | ragged array, string, boolean, missing value   | [[#preparing-the-data][Preparing the data]]                                |
 | =CmdStan::missingKey=                      | wrong variable name                            | =StanResultKeys=                                    |
 | =CmdStan::outputOverwritesInput=           | output file equal to =mode= or =fitted_params= | choose another =output.file=                        |
 | results of an earlier run                 | the same output file was written again         | one =output.file= per run                           |

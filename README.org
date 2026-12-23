@@ -43,7 +43,7 @@
 
 * Introduction
 
-New to the package? Read the [[id:a625980f-1076-485e-a85c-6dedbd5606d3][user manual]] (file =reports/user_manual.org=).
+New to the package? Read the [[file:reports/user_manual.org][user manual]].
 
 *MathematicaStan* is a package for interacting with [[http://mc-stan.org/interfaces/cmdstan][CmdStan]] from
 Mathematica. 
@@ -62,6 +62,7 @@ It should work under *macOS* and also under *Windows*.
 
 *Package tested with CmdStan v2.35.0 and v2.38.0, Mathematica 11.2, Linux*
 
+- New [[file:reports/user_manual.org][user manual]].
 - New methods: =PathfinderDefaultOptions=, =LaplaceDefaultOptions= and =GenerateQuantitiesDefaultOptions=.
 - =ImportStanResult= is more than twice as fast on large files.
 - =RunStanChains= gives every chain its own profile file.
@@ -295,7 +296,7 @@ stanExeFile = CompileStanCode[stanCodeFile] (* Attention: this takes some time *
 
 With my configuration, I get:
  #+BEGIN_EXAMPLE
-make: Entering directory '/home/picaud/ExternalSoftware/cmdstan-2.35.0'
+make: Entering directory '~/ExternalSoftware/cmdstan-2.35.0'
 
 --- Translating Stan model to C++ code ---
 bin/stanc  --o=/tmp/linear_regression.hpp /tmp/linear_regression.stan
@@ -304,9 +305,9 @@ bin/stanc  --o=/tmp/linear_regression.hpp /tmp/linear_regression.stan
 g++ -std=c++17 -pthread -D_REENTRANT -Wno-sign-compare -Wno-ignored-attributes -Wno-class-memaccess      -I stan/lib/stan_math/lib/tbb_2020.3/include    -O3 -I src -I stan/src -I stan/lib/rapidjson_1.1.0/ -I lib/CLI11-1.9.1/ -I stan/lib/stan_math/ -I stan/lib/stan_math/lib/eigen_3.4.0 -I stan/lib/stan_math/lib/boost_1.84.0 -I stan/lib/stan_math/lib/sundials_6.1.1/include -I stan/lib/stan_math/lib/sundials_6.1.1/src/sundials    -DBOOST_DISABLE_ASSERTS          -c -Wno-ignored-attributes   -x c++ -o /tmp/linear_regression.o /tmp/linear_regression.hpp
 
 --- Linking model ---
-g++ -std=c++17 -pthread -D_REENTRANT -Wno-sign-compare -Wno-ignored-attributes -Wno-class-memaccess      -I stan/lib/stan_math/lib/tbb_2020.3/include    -O3 -I src -I stan/src -I stan/lib/rapidjson_1.1.0/ -I lib/CLI11-1.9.1/ -I stan/lib/stan_math/ -I stan/lib/stan_math/lib/eigen_3.4.0 -I stan/lib/stan_math/lib/boost_1.84.0 -I stan/lib/stan_math/lib/sundials_6.1.1/include -I stan/lib/stan_math/lib/sundials_6.1.1/src/sundials    -DBOOST_DISABLE_ASSERTS               -Wl,-L,"/home/picaud/ExternalSoftware/cmdstan-2.35.0/stan/lib/stan_math/lib/tbb"   -Wl,-rpath,"/home/picaud/ExternalSoftware/cmdstan-2.35.0/stan/lib/stan_math/lib/tbb"      /tmp/linear_regression.o src/cmdstan/main.o       -ltbb   stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_nvecserial.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_cvodes.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_idas.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_kinsol.a  stan/lib/stan_math/lib/tbb/libtbb.so.2 -o /tmp/linear_regression
+g++ -std=c++17 -pthread -D_REENTRANT -Wno-sign-compare -Wno-ignored-attributes -Wno-class-memaccess      -I stan/lib/stan_math/lib/tbb_2020.3/include    -O3 -I src -I stan/src -I stan/lib/rapidjson_1.1.0/ -I lib/CLI11-1.9.1/ -I stan/lib/stan_math/ -I stan/lib/stan_math/lib/eigen_3.4.0 -I stan/lib/stan_math/lib/boost_1.84.0 -I stan/lib/stan_math/lib/sundials_6.1.1/include -I stan/lib/stan_math/lib/sundials_6.1.1/src/sundials    -DBOOST_DISABLE_ASSERTS               -Wl,-L,"~/ExternalSoftware/cmdstan-2.35.0/stan/lib/stan_math/lib/tbb"   -Wl,-rpath,"~/ExternalSoftware/cmdstan-2.35.0/stan/lib/stan_math/lib/tbb"      /tmp/linear_regression.o src/cmdstan/main.o       -ltbb   stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_nvecserial.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_cvodes.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_idas.a stan/lib/stan_math/lib/sundials_6.1.1/lib/libsundials_kinsol.a  stan/lib/stan_math/lib/tbb/libtbb.so.2 -o /tmp/linear_regression
 rm /tmp/linear_regression.hpp /tmp/linear_regression.o
-make: Leaving directory '/home/picaud/ExternalSoftware/cmdstan-2.35.0'
+make: Leaving directory '~/ExternalSoftware/cmdstan-2.35.0'
  #+END_EXAMPLE
 
 *Note:* if you do not want any information to be printed, you can use the =StanVerbose= option:
