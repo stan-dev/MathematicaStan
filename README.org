@@ -66,6 +66,8 @@ It should work under *macOS* and also under *Windows*.
 - =ExportStanData= writes numbers in a form CmdStan can read, supports arrays of any rank, and returns =$Failed= on unsupported data.
 - =SetCmdStanDirectory= is taken into account at once, and =StanOptionExistsQ= is now defined.
 - Option values and option order, file names with several dots, missing executable.
+- A failed compilation or run emits a message, and the end of the CmdStan output is printed even with =StanVerbose -> False=.
+- Asking for a missing variable emits a message.
 - The unit tests use the =CmdStan.m= file of the repository.
 
 *Examples*

@@ -418,6 +418,26 @@ res=ImportStanResult[RunStan[testPath["nodata.stan"],opt,StanVerbose->False]];
 doTest[{Length[GetStanResult[res,"x"]],Length[First[res]["internal"]["warmup"]["x"]]},{7,10}];
 
 
+(* ::Subchapter:: *)
+(*Failures are reported*)
+
+
+res=importText["keys.csv","lp__,a.1\n1,10\n"];
+doTest[Check[GetStanResult[res,"b"],"message",CmdStan::missingKey],"message"];
+doTest[Quiet[GetStanResult[Mean,res,"b"]],$Failed];
+
+ExportStanCode[testPath["badcode.stan"],"parameters { real x } model { }"];
+doTest[Check[CompileStanCode[testPath["badcode.stan"],StanVerbose->False],"message",CmdStan::compilationFailed],"message"];
+
+ExportStanCode[testPath["badinit.stan"],"parameters { real x; } model { target += log(-1.0); }"];
+CompileStanCode[testPath["badinit.stan"],StanVerbose->False];
+(* the reason of an initialization failure is only on the standard output *)
+printed=Reap[Block[{Print},Print[args___]:=Sow[StringJoin[ToString/@{args}]];
+   status=Check[RunStan[testPath["badinit.stan"],SampleDefaultOptions,StanVerbose->False],"message",CmdStan::stanRunFailed]]][[2]];
+doTest[status,"message"];
+doTest[StringContainsQ[StringJoin@@Flatten[printed],"log(0)"],True];
+
+
 (* ::Chapter:: *)
 (*Results*)
 

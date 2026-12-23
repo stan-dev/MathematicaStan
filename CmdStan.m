@@ -32,6 +32,9 @@ CmdStan::stanDataFileNotFound="Stan data file \"`1`\" not found.";
 CmdStan::unsupportedData="Cannot export variable \"`1`\": only real numbers and regular arrays of real numbers are supported.";
 CmdStan::stanOutputFileInvalid="Stan output file \"`1`\" has no draws or is truncated.";
 CmdStan::pathWithSpace="Make does not support spaces in path: \"`1`\".";
+CmdStan::compilationFailed="Compilation failed with exit code `1`, see the printed output.";
+CmdStan::stanRunFailed="Stan run failed with exit code `1`, see the printed output.";
+CmdStan::missingKey="There is no variable \"`1`\" in the Stan result.";
 
 
 (* ::Subchapter:: *)
@@ -191,6 +194,20 @@ generateStanOutputFileName[stanFileName_String,processId_Integer?NonNegative] :=
 
 
 (* ::Subchapter:: *)
+(*Process failures*)
+
+
+lastLines[text_String, n_Integer] := StringRiffle[Take[StringSplit[text, "\n"], -UpTo[n]], "\n"];
+
+
+(* CmdStan explains some failures on the standard output only, for instance a failed
+ * initialization: its end is printed if it has not been printed already *)
+printFailure[result_Association, verbose_] :=
+        (If[!TrueQ[verbose], Print[lastLines[result["StandardOutput"], 20]]];
+         Print[result["StandardError"]]);
+
+
+(* ::Subchapter:: *)
 (*Stan code*)
 
 
@@ -245,7 +262,12 @@ CompileStanCode[stanCodeFileName_String, opts : OptionsPattern[]] :=
                runprocessResult = RunProcess[command];
                If[verbose,Print[runprocessResult["StandardOutput"]]];
                
-               If[runprocessResult["ExitCode"]==0, stanExecFileName, Print[runprocessResult["StandardError"]]; $Failed]                
+               If[runprocessResult["ExitCode"]==0,
+                  stanExecFileName,
+                  printFailure[runprocessResult, verbose];
+                  Message[CmdStan::compilationFailed, runprocessResult["ExitCode"]];
+                  $Failed
+               ]
         ];
 
 
@@ -511,7 +533,12 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
                runprocessResult = RunProcess[command];
                If[verbose, Print[runprocessResult["StandardOutput"]]];
                
-               If[runprocessResult["ExitCode"] == 0, GetStanOption[mutableOption,"output.file"], Print[runprocessResult["StandardError"]]; $Failed]               
+               If[runprocessResult["ExitCode"] == 0,
+                  GetStanOption[mutableOption,"output.file"],
+                  printFailure[runprocessResult, verbose];
+                  Message[CmdStan::stanRunFailed, runprocessResult["ExitCode"]];
+                  $Failed
+               ]
         ];
 
 
@@ -645,8 +672,7 @@ Format[StanResult[opt_Association]]:="     file: "<>opt["filename"]<>"\n     met
 createArray[data_Association,varName_String]:=
         Module[{extracted,index,values,dim,array},
                extracted=KeySelect[data,First[StringSplit[#,"."]]==varName&];
-               If[extracted==<||>,Print["missing key"];Return[$Failed]];
-               If[Keys[extracted]=={varName},Print["is a scalar and not an array"];Return[$Failed]];
+               If[extracted==<||>,Message[CmdStan::missingKey,varName];Return[$Failed]];
                index=GroupBy[makePairNameIndex /@ Keys[extracted],First->Last];
                index=index[varName];
                values=Values[extracted];
