@@ -56,7 +56,7 @@ generated quantities {
     y_sim[i] = categorical_rng(softmax(theta));
   }
 }";
-codeFile=FileNameJoin[{Directory[],FileBaseName[NotebookFileName[]]<>".stan"}]
+codeFile=FileNameJoin[{Directory[],"categorical_model.stan"}]
 
 
 (* ::Text:: *)

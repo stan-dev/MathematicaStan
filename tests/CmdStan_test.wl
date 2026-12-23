@@ -1,6 +1,13 @@
 (* ::Package:: *)
 
-SetDirectory["/tmp"]
+(* The tests use the CmdStan.m of this repository, not an installed one *)
+testSourceDir=If[$InputFileName!="",DirectoryName[$InputFileName],NotebookDirectory[]];
+packageFile=FileNameJoin[{testSourceDir,"..","CmdStan.m"}];
+
+(* Every file is written into a directory of its own *)
+testDir=FileNameJoin[{$TemporaryDirectory,"MathematicaStanTests"<>ToString[$ProcessID]}];
+If[!DirectoryQ[testDir],CreateDirectory[testDir]];
+SetDirectory[testDir];
 
 
 allTests={};
@@ -18,7 +25,6 @@ If[testResult["Outcome"]=="Success",
 	Print["Expected: ",output];
 	];
 
-AppendTo[allTests,testResult];
 Return[f];
 ]; 
 
@@ -28,34 +34,36 @@ Return[f];
 
 
 On[Assert]
-<<CmdStan`
+testPath[name_]:=FileNameJoin[{testDir,name}];
+exePath[name_]:=testPath[name<>If[$OperatingSystem=="Windows",".exe",""]];
+Get[packageFile]
 ?"CmdStan`*"
 
 
 doTest[FileExistsQ@$CmdStanConfigurationFile,True];
 
 
-doTest[CmdStan`Private`generateStanExecFileName["/tmp/bernoulli"], If[$OperatingSystem == "Windows","/tmp/bernoulli.exe","/tmp/bernoulli"]]; 
+doTest[CmdStan`Private`generateStanExecFileName[testPath["bernoulli"]], exePath["bernoulli"]]; 
 
-doTest[CmdStan`Private`generateStanDataFileName["/tmp/bernoulli.stan"],"/tmp/bernoulli.data.R"];
-doTest[CmdStan`Private`generateStanOutputFileName["/tmp/bernoulli.stan",0], "/tmp/bernoulli.csv"];
-doTest[CmdStan`Private`generateStanOutputFileName["/tmp/bernoulli.stan",1], "/tmp/bernoulli_1.csv"];
+doTest[CmdStan`Private`generateStanDataFileName[testPath["bernoulli.stan"]],testPath["bernoulli.data.R"]];
+doTest[CmdStan`Private`generateStanOutputFileName[testPath["bernoulli.stan"],0], testPath["bernoulli.csv"]];
+doTest[CmdStan`Private`generateStanOutputFileName[testPath["bernoulli.stan"],1], testPath["bernoulli_1.csv"]];
 
 
-doTest[CmdStan`Private`CheckFileNameExtensionQ["/tmp/bernoulli.data.R","data.R"],True];
-doTest[CmdStan`Private`CheckFileNameExtensionQ["/tmp/bernoulli.data","data"],True];
-doTest[CmdStan`Private`CheckFileNameExtensionQ["/tmp/bernoulli",""],True]
+doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli.data.R"],"data.R"],True];
+doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli.data"],"data"],True];
+doTest[CmdStan`Private`CheckFileNameExtensionQ[testPath["bernoulli"],""],True]
 
 
 OptimizeDefaultOptions
 
 
-doTest[opt=CmdStan`Private`completeStanOptionWithDataFileName["/tmp/bernoulli.stan",OptimizeDefaultOptions],StanOptions[ <|"method"->{"optimize",<||>},"data"->{Null,<|"file"->{"/tmp/bernoulli.data.R",<||>}|>}|>]];
-doTest[GetStanOption[opt,"data.file"],"/tmp/bernoulli.data.R"];
-doTest[opt=CmdStan`Private`completeStanOptionWithOutputFileName["/tmp/bernoulli.stan",OptimizeDefaultOptions,0],StanOptions[ <|"method"->{"optimize",<||>},"output"->{Null,<|"file"->{"/tmp/bernoulli.csv",<||>}|>}|>]];
-doTest[GetStanOption[opt,"output.file"],"/tmp/bernoulli.csv"];
-doTest[opt=CmdStan`Private`completeStanOptionWithOutputFileName["/tmp/bernoulli.stan",OptimizeDefaultOptions,3],StanOptions[ <|"method"->{"optimize",<||>},"output"->{Null,<|"file"->{"/tmp/bernoulli_3.csv",<||>}|>}|>]];
-doTest[GetStanOption[opt,"output.file"],"/tmp/bernoulli_3.csv"];
+doTest[opt=CmdStan`Private`completeStanOptionWithDataFileName[testPath["bernoulli.stan"],OptimizeDefaultOptions],StanOptions[ <|"method"->{"optimize",<||>},"data"->{Null,<|"file"->{testPath["bernoulli.data.R"],<||>}|>}|>]];
+doTest[GetStanOption[opt,"data.file"],testPath["bernoulli.data.R"]];
+doTest[opt=CmdStan`Private`completeStanOptionWithOutputFileName[testPath["bernoulli.stan"],OptimizeDefaultOptions,0],StanOptions[ <|"method"->{"optimize",<||>},"output"->{Null,<|"file"->{testPath["bernoulli.csv"],<||>}|>}|>]];
+doTest[GetStanOption[opt,"output.file"],testPath["bernoulli.csv"]];
+doTest[opt=CmdStan`Private`completeStanOptionWithOutputFileName[testPath["bernoulli.stan"],OptimizeDefaultOptions,3],StanOptions[ <|"method"->{"optimize",<||>},"output"->{Null,<|"file"->{testPath["bernoulli_3.csv"],<||>}|>}|>]];
+doTest[GetStanOption[opt,"output.file"],testPath["bernoulli_3.csv"]];
 
 
 (* ::Subchapter:: *)
@@ -76,14 +84,13 @@ model {
 }";
 
 doTest[ExportStanCode["bernoulli.st an",stanCode],$Failed];
-doTest[stanCodeFileName=ExportStanCode["bernoulli.stan",stanCode], "/tmp/bernoulli.stan"];
+doTest[stanCodeFileName=ExportStanCode["bernoulli.stan",stanCode], testPath["bernoulli.stan"]];
 
 
 (* ::Subchapter:: *)
 (*Compile Stan code*)
 
 
-<<CmdStan`
 
 
 stanCodeFileName
@@ -92,8 +99,8 @@ stanCodeFileName
 ?CompileStanCode
 
 
-doTest[CompileStanCode[stanCodeFileName,StanVerbose->False],"/tmp/bernoulli"];
-doTest[CompileStanCode[stanCodeFileName,StanVerbose->True],"/tmp/bernoulli"];
+doTest[CompileStanCode[stanCodeFileName,StanVerbose->False],exePath["bernoulli"]];
+doTest[CompileStanCode[stanCodeFileName,StanVerbose->True],exePath["bernoulli"]];
 
 
 (* ::Subchapter:: *)
@@ -104,7 +111,6 @@ doTest[CompileStanCode[stanCodeFileName,StanVerbose->True],"/tmp/bernoulli"];
 (*A Revoir: GetStanOptionVariational et StanOptionVariational redondant + utiliser une Association TODO*)
 
 
-<<CmdStan`
 
 
 ?GetStanOption
@@ -120,33 +126,31 @@ doTest[RemoveStanOption[opt,"method.optimize.iter"],StanOptions[<|"method"->{"va
 
 n=1000;
 data=Table[Random[BernoulliDistribution[0.2019]],n];
-doTest[ExportStanData[stanCodeFileName,<|"N"->n,"y"->data|>],"/tmp/bernoulli.data.R"];
+doTest[ExportStanData[stanCodeFileName,<|"N"->n,"y"->data|>],testPath["bernoulli.data.R"]];
 
 
 (* ::Subchapter:: *)
 (*RunStan*)
 
 
-<<CmdStan`
 
 
 ?RunStan
 
 
-doTest[RunStan[stanCodeFileName,SampleDefaultOptions,StanVerbose->False],"/tmp/bernoulli.csv"];
+doTest[RunStan[stanCodeFileName,SampleDefaultOptions,StanVerbose->False],testPath["bernoulli.csv"]];
 
 
-doTest[RunStan[stanCodeFileName,VariationalDefaultOptions,StanVerbose->False],"/tmp/bernoulli.csv"];
+doTest[RunStan[stanCodeFileName,VariationalDefaultOptions,StanVerbose->False],testPath["bernoulli.csv"]];
 
 
-doTest[outputOptimize=RunStan[stanCodeFileName,OptimizeDefaultOptions],"/tmp/bernoulli.csv"];
+doTest[outputOptimize=RunStan[stanCodeFileName,OptimizeDefaultOptions],testPath["bernoulli.csv"]];
 
 
 (* ::Subchapter:: *)
 (*Test import result*)
 
 
-<<CmdStan`
 
 
 res=ImportStanResult[outputOptimize]
@@ -234,10 +238,9 @@ ExportStanData[stanExeFileName,toExport]
 (*Test optimize*)
 
 
-<<CmdStan`
 
 
-doTest[stanOutputFilename=RunStan[stanCodeFileName,OptimizeDefaultOptions,StanVerbose->False],"/tmp/soft-k-means.csv"];
+doTest[stanOutputFilename=RunStan[stanCodeFileName,OptimizeDefaultOptions,StanVerbose->False],testPath["soft-k-means.csv"]];
 
 
 result=ImportStanResult[stanOutputFilename]
@@ -256,15 +259,124 @@ doTest[StanResultReducedMetaKeys[result],{"lp__"}]
 (*Test variational*)
 
 
-doTest[stanOutputFilename=RunStan[stanCodeFileName,VariationalDefaultOptions,StanVerbose->False],"/tmp/soft-k-means.csv"];
+doTest[stanOutputFilename=RunStan[stanCodeFileName,VariationalDefaultOptions,StanVerbose->False],testPath["soft-k-means.csv"]];
 
 
 result=ImportStanResult[stanOutputFilename]
-doTest[Dimensions[GetStanResult[result,"mu"]],{toExport["K"],Last[Dimensions[y]],1001}]
+doTest[Dimensions[GetStanResult[result,"mu"]],{toExport["K"],Last[Dimensions[y]],1000}]
+
+
+(* ::Chapter:: *)
+(*Non regression tests*)
+
+
+(* ::Subchapter:: *)
+(*CmdStan directory: a new value is used at once (the user configuration is left untouched)*)
+
+
+Block[{CmdStan`$CmdStanConfigurationFile=testPath["config.txt"]},
+	SetCmdStanDirectory[testDir];
+	doTest[GetCmdStanDirectory[],testDir]];
+
+
+(* ::Subchapter:: *)
+(*Import of CSV files*)
+
+
+importText[name_,text_]:=(Export[testPath[name],text,"Text"];ImportStanResult[testPath[name]]);
+
+(* lp__ without decimal point must not drop the draw *)
+res=importText["int.csv","# c\nlp__,theta\n# adapt\n-1.5,1\n-2,2\n-3.5,3\n0,4\n"];
+doTest[GetStanResult[res,"theta"],{1,2,3,4}];
+
+res=importText["special.csv","# c\nlp__,a\n-inf,nan\n2,inf\n"];
+doTest[GetStanResult[res,"a"],{Indeterminate,Infinity}];
+doTest[GetStanResultMeta[res,"lp__"],{-Infinity,2}];
+
+res=importText["vb.csv","# method = variational\nlp__,theta\n# adapt\n0,100\n0,1\n0,3\n"];
+doTest[GetStanResult[res,"theta"],{1,3}];
+doTest[First[res]["internal"]["variational_mean"]["theta"],100];
+
+res=importText["underscore.csv","# c\nlp__,x_,y\n1,2,3\n"];
+doTest[StanResultKeys[res],{"x_","y"}];
+
+doTest[importText["empty.csv","# c\nlp__,a\n"],$Failed];
+doTest[importText["truncated.csv","# c\nlp__,a\n1,2\n3\n"],$Failed];
+
+
+(* ::Subchapter:: *)
+(*Data export*)
+
+
+exported[value_]:=(ExportStanData[testPath["data"],<|"v"->value|>];Import[testPath["data.data.R"],"Text"]);
+
+doTest[exported[1.*^-7],"v <- 1.e-7"];
+doTest[exported[2.5*^7],"v <- 2.5e7"];
+doTest[exported[1/4],"v <- 0.25"];
+doTest[exported[-3],"v <- -3"];
+doTest[exported[{Infinity,-Infinity,Indeterminate}],"v <- c(Inf, -Inf, NaN)"];
+doTest[exported[{}],"v <- c()"];
+doTest[exported[{{1,2},{3,4}}],"v <- structure(c(1, 3, 2, 4), .Dim = c(2, 2))"];
+(* column major order: the first index varies first *)
+doTest[exported[Table[100 i+10 j+k,{i,2},{j,2},{k,2}]],"v <- structure(c(111, 211, 121, 221, 112, 212, 122, 222), .Dim = c(2, 2, 2))"];
+
+DeleteFile[testPath["data.data.R"]];
+Scan[doTest[ExportStanData[testPath["data"],<|"v"->#|>],$Failed]&,{True,"a",I,{{1,2},{3}},<|"a"->1|>,x}];
+doTest[FileExistsQ[testPath["data.data.R"]],False];
+
+
+(* ::Subchapter:: *)
+(*Options*)
+
+
+doTest[StanOptionExistsQ[SampleDefaultOptions,"method"],True];
+doTest[StanOptionExistsQ[SampleDefaultOptions,"foo.bar"],False];
+doTest[RemoveStanOption[SampleDefaultOptions,"foo.bar.baz"],SampleDefaultOptions];
+
+arguments[opt_]:=CmdStan`Private`stanOptionToArgumentList[First[opt]];
+doTest[arguments[SetStanOption[OptimizeDefaultOptions,"method.tol_obj",1.*^-12]],{"method=optimize","tol_obj=1.e-12"}];
+doTest[arguments[SetStanOption[OptimizeDefaultOptions,"method.save_iterations",True]],{"method=optimize","save_iterations=1"}];
+doTest[arguments[SetStanOption[SetStanOption[SampleDefaultOptions,"random.seed",1],"adapt.delta",0.9]],{"method=sample","adapt","delta=0.9","random","seed=1"}];
+
+
+(* ::Subchapter:: *)
+(*File names*)
+
+
+doTest[CmdStan`Private`generateStanExecFileName[testPath["model.v2.stan"]],exePath["model.v2"]];
+doTest[CmdStan`Private`generateStanDataFileName[testPath["model.v2"]],testPath["model.v2.data.R"]];
+
+code="parameters { real x; } model { x ~ normal(0,1); } // \[EAcute]";
+ExportStanCode["dotted.v2.stan",code];
+date=AbsoluteTime[FileDate[testPath["dotted.v2.stan"]]];
+Pause[2];
+ExportStanCode["dotted.v2.stan",code];
+(* unchanged code, even with non ASCII characters: the file is not written again *)
+doTest[AbsoluteTime[FileDate[testPath["dotted.v2.stan"]]],date];
+
+
+(* ::Subchapter:: *)
+(*Run*)
+
+
+doTest[RunStan[testPath["nothing.stan"],SampleDefaultOptions,StanVerbose->False],$Failed];
+doTest[CompileStanCode[testPath["with space.stan"],StanVerbose->False],$Failed];
+
+doTest[CompileStanCode[testPath["dotted.v2.stan"],StanVerbose->False],exePath["dotted.v2"]];
+(* option order of the README, a random seed being already defined *)
+opt=SetStanOption[SetStanOption[SampleDefaultOptions,"random.seed",1],"adapt.num_samples",20];
+opt=SetStanOption[opt,"output.file",testPath["out with space.csv"]];
+(* the model has no data, but CmdStan needs the data file to exist *)
+ExportStanData[testPath["data"],<|"v"->1|>];
+doTest[RunStan[testPath["dotted.v2.stan"],SetStanOption[opt,"data.file",testPath["data.data.R"]],StanVerbose->False],testPath["out with space.csv"]];
+doTest[Length[GetStanResult[ImportStanResult[testPath["out with space.csv"]],"x"]],20];
 
 
 (* ::Chapter:: *)
 (*Results*)
 
 
-TestReport[allTests]
+Print[TestReport[allTests]];
+failures=Count[allTests,t_/;t["Outcome"]!="Success"];
+Print["Passed: ",Length[allTests]-failures,"/",Length[allTests]];
+If[!$Notebooks && failures>0,Exit[1]];

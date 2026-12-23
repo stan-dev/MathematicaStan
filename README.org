@@ -49,6 +49,17 @@ It should work under *MacOS* and also under *Windows*.
 
 ** News
    
+*** 2026-12-23
+
+*Bug fixes*
+
+- =ImportStanResult= no longer drops the draws whose =lp__= value is written without decimal point.
+- Variational inference: the first row of the CSV file (the mean of the approximation) is no longer counted as a draw. It is stored in ="internal"= under ="variational_mean"=.
+- =ExportStanData= writes numbers in a form CmdStan can read, supports arrays of any rank, and returns =$Failed= on unsupported data.
+- =SetCmdStanDirectory= is taken into account at once, and =StanOptionExistsQ= is now defined.
+- Option values and option order, file names with several dots, missing executable.
+- The unit tests use the =CmdStan.m= file of the repository.
+
 *** 2024-08-13
 
 *New MathematicaStan version 2.2!*

@@ -147,7 +147,7 @@ Then save the Stan program
 stanCode = "
 data { 
   int<lower=0> N; 
-  array[N] int<lower=0, upper=1> y;
+  array[N] int<lower=0, upper=1> X;
 } 
 
 parameters {
@@ -239,6 +239,10 @@ theoretical posterior:
 
 
 ```mathematica
+alphaPosterior = 1 + Total[stanData["X"]];
+betaPosterior = 1 + Length[stanData["X"]] - Total[stanData["X"]];
+posteriorDist = BetaDistribution[alphaPosterior, betaPosterior];
+
 p = Show[Histogram[pSample, Automatic, "PDF", Frame -> True, 
     ChartStyle -> Orange], 
    Plot[PDF[posteriorDist, p], {p, 0.01, 1}, PlotStyle -> Black, 

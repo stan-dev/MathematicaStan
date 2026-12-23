@@ -11,3 +11,6 @@
 *.html
 /joss_paper/paper/paper.pdf
 /joss_paper/paper/paper.jats
+
+# temporary working files
+tmp/

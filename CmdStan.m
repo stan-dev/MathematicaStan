@@ -4,7 +4,7 @@
 (* :Context: CmdStan` *)
 (* :Author: Vincent Picaud *)
 (* :Date: 2020 *)
-(* :Package Version: 2.1 *)
+(* :Package Version: 2.2 *)
 (* :Mathematica Version: 11+ *)
 (* :Keywords: Stan, CmdStan, Bayesian *)
 
@@ -31,6 +31,9 @@ CmdStan::stanOutputFileNotFound="Stan output file \"`1`\" not found.";
 CmdStan::stanDataFileNotFound="Stan data file \"`1`\" not found.";
 CmdStan::OSsupport="MathematicaStan does not support this OS=`1`";
 CmdStan::optionSupport="The option \"`1`\" is not supported in this context";
+CmdStan::unsupportedData="Cannot export variable \"`1`\": only real numbers and regular arrays of real numbers are supported.";
+CmdStan::stanOutputFileInvalid="Stan output file \"`1`\" has no draws or is truncated.";
+CmdStan::pathWithSpace="Make does not support spaces in path: \"`1`\".";
 
 
 (* ::Subchapter:: *)
@@ -119,7 +122,9 @@ GetCmdStanDirectoryQ[]:=FileExistsQ[$CmdStanConfigurationFile]&&DirectoryQ[Impor
 
 
 GetCmdStanDirectory::usage="GetCmdStanDirectory[] returns CmdStan directory";
-GetCmdStanDirectory[]=If[!GetCmdStanDirectoryQ[],Message[CmdStan::cmdStanDirectoryNotDefined];$Failed,Import[$CmdStanConfigurationFile]];
+GetCmdStanDirectory[]:=If[!GetCmdStanDirectoryQ[],Message[CmdStan::cmdStanDirectoryNotDefined];$Failed,Import[$CmdStanConfigurationFile]];
+(* Warn as soon as the package is loaded if the directory is not defined *)
+GetCmdStanDirectory[];
 
 
 SetCmdStanDirectory::usage="SetCmdStanDirectory[directory_String] modifies CmdStanDirectory";
@@ -130,24 +135,17 @@ SetCmdStanDirectory[directory_String]:=(Export[$CmdStanConfigurationFile,directo
 (*File extensions helper*)
 
 
-FileMultipleExtension[fileName_String]:=
-        Module[{res},
-               res=StringSplit[FileNameTake@fileName,"."];
-               If[Length[res]==1,
-                  res="",
-                  res=StringTake[Fold[#1<>"."<>#2&,"",res[[2;;-1]]],2;;-1]
-               ];
-               res
+CheckFileNameExtensionQ[fileName_String, expectedExt_String] :=
+        Module[{name,ok},
+               name = FileNameTake[fileName];
+               ok = If[expectedExt == "", FileExtension[name] == "", StringEndsQ[name, "." <> expectedExt]];
+               If[Not@ok,Message[CmdStan::incorrectFileExtension, expectedExt, FileExtension[name]]];
+               ok
         ];
 
 
-CheckFileNameExtensionQ[fileName_String, expectedExt_String] :=
-        Module[{ext,ok},
-               ext = FileMultipleExtension[fileName];
-               ok = ext == expectedExt;
-               If[Not@ok,Message[CmdStan::incorrectFileExtension, expectedExt, ext]];
-               ok
-	];
+(* Only removes the extensions this package knows about: "model.v2.stan" gives "model.v2" *)
+removeStanExtension[fileName_String] := StringReplace[fileName, RegularExpression["\\.(data\\.R|data|stan|csv|exe|R)$"] -> ""];
 
 
 (* Returns DirectoryName[stanFileName] or Directory[] if DirectoryName[stanFileName]=="" 
@@ -158,8 +156,8 @@ getDirectory[filename_String] := If[DirectoryName[filename]!="",DirectoryName[fi
 (* Get directory/filename.ext *)
 getDirectoryFileName[filename_String] :=FileNameJoin[{getDirectory[filename], FileNameTake[filename]}];
 
-(* Support multiple ext, by example /tmp/filename.data.R returns /tmp/filename *)
-getDirectoryFileNameWithoutExt[filename_String] :=FileNameJoin[{getDirectory[filename], FixedPoint[FileBaseName,filename]}];
+(* Supports composite extensions, by example /tmp/filename.data.R returns /tmp/filename *)
+getDirectoryFileNameWithoutExt[filename_String] :=FileNameJoin[{getDirectory[filename], removeStanExtension[FileNameTake[filename]]}];
 
 (* modify \\ \[Rule] / in case of Windows OS (because of cygwin that needs / despite running under Windows) *)
 jeffPatterson[filename_String] := If[$OperatingSystem == "Windows", StringReplace[filename,"\\"->"/"],filename];
@@ -195,15 +193,6 @@ generateStanOutputFileName[stanFileName_String,processId_Integer?NonNegative] :=
         ];
 
 
-(* ::Text:: *)
-(*A helper that escape space*)
-(*A priori mandatory to support spaces in path/filename when completing shell command*)
-(*However this is certainly useless as AFAIK Make does not support space anyway: https://stackoverflow.com/a/9838604/2001017*)
-
-
-escapeSpace[s_String]:=StringReplace[s,{"\\ "->"\\ "," "->"\\ "}];
-
-
 (* ::Subchapter:: *)
 (*Stan code*)
 
@@ -211,22 +200,24 @@ escapeSpace[s_String]:=StringReplace[s,{"\\ "->"\\ "," "->"\\ "}];
 ExportStanCode::usage="ExportStanCode[stanCodeFileName_String, stanCode_String] exports Stan code, return filename WITH path (MMA export generally only returns the file name)";
 
 ExportStanCode[stanCodeFileName_String, stanCode_String]:=
-        Module[{dirStanCodeFileName, oldCode},
+        Module[{dirStanCodeFileName, code, oldCode},
                (* Check extension *)
                If[!CheckFileNameExtensionQ[stanCodeFileName,"stan"],Return[$Failed]];
 
                (* add explicit dir *)
                dirStanCodeFileName=getDirectoryFileName[stanCodeFileName];
-               
-               (* Check if code has changed, if not, do not overwrite file (=do nothing) *)
-               If[FileExistsQ[dirStanCodeFileName],oldCode=Import[dirStanCodeFileName,"String"],oldCode=""];
-               
-               If[oldCode!=stanCode,
+
+               (* Check if code has changed, if not, do not overwrite file (=do nothing).
+                * Bytes are compared, so that non ASCII characters do not trigger a rewrite. *)
+               code=ToCharacterCode[stanCode,"UTF-8"];
+               oldCode=If[FileExistsQ[dirStanCodeFileName],BinaryReadList[dirStanCodeFileName],None];
+
+               If[oldCode=!=code,
                   PrintTemporary["Stan code changed..."];
-                  Export[dirStanCodeFileName,stanCode,"Text"],
+                  Export[dirStanCodeFileName,code,"Byte"],
                   PrintTemporary["Identical Stan code."];
                ];
-               
+
                dirStanCodeFileName
         ];
 
@@ -240,13 +231,17 @@ CompileStanCode::usage = "CompileStanCode[stanCodeFileName_String,opts] generate
 Options[CompileStanCode] = {StanVerbose -> True};
 
 CompileStanCode[stanCodeFileName_String, opts : OptionsPattern[]] :=
-        Module[{command, stanExecFileName, tmpFile, verbose, runprocessResult},
+        Module[{command, cmdStanDirectory, stanExecFileName, verbose, runprocessResult},
                
                If[Not@CheckFileNameExtensionQ[stanCodeFileName, "stan"], Return[$Failed]];
                
                stanExecFileName = generateStanExecFileName[stanCodeFileName];
+               If[StringContainsQ[stanExecFileName," "], Message[CmdStan::pathWithSpace,stanExecFileName]; Return[$Failed]];
+               cmdStanDirectory = GetCmdStanDirectory[];
+               If[cmdStanDirectory === $Failed, Return[$Failed]];
                (* Maybe useful for Windows https://mathematica.stackexchange.com/q/140700/42847 *)
-               command = {"make","-C",escapeSpace[GetCmdStanDirectory[]],escapeSpace[stanExecFileName]};
+               (* ExpandFileName: there is no shell to expand "~" *)
+               command = {"make","-C",ExpandFileName[cmdStanDirectory],stanExecFileName};
                
                verbose = OptionValue[StanVerbose];
                If[verbose,Print["Running: ",StringRiffle[command," "]]];
@@ -262,47 +257,63 @@ CompileStanCode[stanCodeFileName_String, opts : OptionsPattern[]] :=
 
 
 (* ::Subsection:: *)
-(*Helper that forces scientific notation (use CForm for that)*)
+(*Number formatting (CForm forces the "1.e-7" scientific notation)*)
 
 
-RDumpToStringHelper[V_?VectorQ]:="c("<>StringTake[ToString[Map[CForm,V]],{2,-2}]<>")";
+realQ[x_] := IntegerQ[x] || x === Infinity || x === -Infinity || x === Indeterminate || (NumericQ[x] && Head[N[x]] === Real);
 
 
-(* ::Subsection:: *)
-(*Matrix*)
+numberToString[n_Integer] := ToString[n];
+numberToString[Infinity] := "Inf";
+numberToString[-Infinity] := "-Inf";
+numberToString[Indeterminate] := "NaN";
+numberToString[x_] := ToString[CForm[N[x]]];
 
 
-(* CAVEAT: needs to transpose the matrix to get the right ordering: column major *)
-RDumpToString[MatName_String,M_?MatrixQ]:=
-        MatName<>" <- structure("<>RDumpToStringHelper[Flatten[Transpose[M]]] <>
-               ", .Dim = "<>RDumpToStringHelper[Dimensions[M]]<>")\n";
-
-
-(* ::Subsection:: *)
-(*Vector*)
-
-
-RDumpToString[VectName_String,V_?VectorQ]:=VectName<>" <- "<>RDumpToStringHelper[V]<>"\n";
+RDumpToStringHelper[V_List] := "c(" <> StringRiffle[numberToString /@ V, ", "] <> ")";
 
 
 (* ::Subsection:: *)
 (*Scalar*)
 
 
-RDumpToString[VarName_String,Var_?NumberQ]:=VarName<>" <- " <>ToString[Var]<>"\n";
+RDumpToString[name_String, value_?realQ] := name <> " <- " <> numberToString[value] <> "\n";
+
+
+(* ::Subsection:: *)
+(*Vector, matrix and higher rank arrays*)
+
+
+(* CAVEAT: R uses column major ordering, hence the reversed transposition *)
+RDumpToString[name_String, value_?(ArrayQ[#, _, realQ] &)] :=
+        Module[{array, dims, flat},
+               array = Normal[value];
+               dims = Dimensions[array];
+               If[Length[dims] == 1, Return[name <> " <- " <> RDumpToStringHelper[array] <> "\n"]];
+               flat = If[MemberQ[dims, 0], {}, Flatten[Transpose[array, Reverse[Range[Length[dims]]]]]];
+               name <> " <- structure(" <> RDumpToStringHelper[flat] <> ", .Dim = " <> RDumpToStringHelper[dims] <> ")\n"
+        ];
+
+
+(* Anything else is not supported *)
+RDumpToString[_, _] := $Failed;
 
 
 ExportStanData::usage =
 "ExportStanData[fileNameDataR_?StringQ,Rdata_Association] creates a .data.R file from an association <|\"variable_name\"->value...|>. value can be a scalar, a vector or a matrix";
 
 ExportStanData[stanFileName_String,Rdata_Association]:=
-        Module[{str,stanOutputFileName},
+        Module[{str,stanOutputFileName,dumps,failed},
+               (* Convert everything first: nothing is written if a variable is not supported *)
+               dumps=KeyValueMap[RDumpToString[#,#2]&,Rdata];
+               failed=Flatten[Position[dumps,$Failed,{1},Heads->False]];
+               If[failed=!={},Message[CmdStan::unsupportedData,Keys[Rdata][[First[failed]]]];Return[$Failed]];
                (* Add .data.R extension if required *)
                stanOutputFileName=generateStanDataFileName[stanFileName];
                (* Open file and save data *)
                str=OpenWrite[stanOutputFileName];
                If[str===$Failed,Return[$Failed]];
-               WriteString[str,StringJoin[KeyValueMap[RDumpToString[#,#2]&,Rdata]]];
+               WriteString[str,StringJoin[dumps]];
                Close[str];
                stanOutputFileName
         ];
@@ -316,16 +327,29 @@ ExportStanData[stanFileName_String,Rdata_Association]:=
 (*Command line string*)
 
 
-stanOptionToCommandLineString[opt_]:=
-        Module[{optList,f,stack={}},
-               f[key_String->{value_,recurse_}]:=key<>"="<>ToString[value]<>" "<>stanOptionToCommandLineString[recurse];
-               f[key_String->{Null,recurse_}]:=key<>" "<>stanOptionToCommandLineString[recurse];
-               f[other_List]:=stanOptionToCommandLineString[other];
+optionValueToString[True] := "1";
+optionValueToString[False] := "0";
+optionValueToString[value_String] := value;
+optionValueToString[value_?realQ] := numberToString[value];
+optionValueToString[value_] := ToString[value];
 
-               optList=Normal[opt];
-               Scan[AppendTo[stack,f[#]]&,optList];
-               StringJoin[stack]
+
+argumentList[opt_Association] := Flatten[KeyValueMap[argumentNode, opt]];
+argumentNode[key_String, {Null, sub_}] := {key, argumentList[sub]};
+argumentNode[key_String, {value_, sub_}] := {key <> "=" <> optionValueToString[value], argumentList[sub]};
+
+
+(* CmdStan reads method sub-options ("adapt", ...) only right after "method":
+ * they must come before the other top level arguments, whatever the definition order. *)
+stanOptionToArgumentList[opt_Association] :=
+        Module[{otherArguments = {"id", "data", "init", "random", "output", "num_threads"}},
+               argumentList[Join[KeyTake[opt, {"method"}],
+                                 KeyDrop[opt, Prepend[otherArguments, "method"]],
+                                 KeySelect[opt, MemberQ[otherArguments, #] &]]]
         ];
+
+
+stanOptionToCommandLineString[opt_] := StringRiffle[stanOptionToArgumentList[opt], " "];
 
 
 Format[StanOptions[opt_Association]] := stanOptionToCommandLineString[opt];
@@ -355,7 +379,7 @@ stanOptionExistsQ[StanOptions[opt_Association],{keys__String}]:=
 
 
 StanOptionExistsQ::usage="StanOptionExistsQ[opt_StanOptions,optionString_String] check if the option exists";
-stanOptionExistsQ[opt_StanOptions,optionString_String]:=stanOptionExistsQ[opt,splitOptionString[optionString]];
+StanOptionExistsQ[opt_StanOptions,optionString_String]:=stanOptionExistsQ[opt,splitOptionString[optionString]];
 
 
 (* ::Section:: *)
@@ -406,7 +430,7 @@ removeStanOption[StanOptions[org_Association], {oneKey_}]:=StanOptions[KeyDrop[o
 
 removeStanOption[StanOptions[org_Association], {keys__,last_}]:=
         Module[{extracted,buffer,indices},
-               If[StanOptionExistsQ[StanOptions[org], {keys,last}]===False,Return[StanOptions[org]]]; (* nothing to do the key path does not exist *)
+               If[stanOptionExistsQ[StanOptions[org], {keys,last}]===False,Return[StanOptions[org]]]; (* nothing to do the key path does not exist *)
                buffer=org;
                indices=Riffle[{keys},ConstantArray[2,Length[{keys}]]];
                KeyDropFrom[buffer[[Apply[Sequence,indices]]],last];
@@ -436,7 +460,7 @@ completeStanOptionWithDataFileName[stanFileName_String, stanOption_StanOptions] 
                ];
                Assert[CheckFileNameExtensionQ[stanDataFileName, "data.R"]];
                
-               SetStanOption[stanOption,"data.file", escapeSpace[stanDataFileName]]
+               SetStanOption[stanOption,"data.file", stanDataFileName]
         ];
 
 completeStanOptionWithOutputFileName[stanFileName_String, stanOption_StanOptions, processId_?IntegerQ] :=
@@ -453,7 +477,7 @@ completeStanOptionWithOutputFileName[stanFileName_String, stanOption_StanOptions
                ];
                Assert[CheckFileNameExtensionQ[stanOutputFileName, "csv"]];
                
-               SetStanOption[stanOption,"output.file", escapeSpace[stanOutputFileName]]
+               SetStanOption[stanOption,"output.file", stanOutputFileName]
         ];
 
 
@@ -470,7 +494,7 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
                (* Generate Executable file name (absolute path) 
                 *)
                pathExecFileName = generateStanExecFileName[stanFileName];
-               If[pathExecFileName === $Failed, Return[$Failed]];
+               If[!FileExistsQ[pathExecFileName], Message[CmdStan::stanExeNotFound, pathExecFileName]; Return[$Failed]];
                
                (* Generate Data file name (absolute path) and add it to stanOption list *)
                mutableOption = completeStanOptionWithDataFileName[pathExecFileName, stanOption];
@@ -481,7 +505,7 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
                
                (* Extract stanOptions and compute! *)
                command = {pathExecFileName};
-               command = Join[command,StringSplit[stanOptionToCommandLineString[mutableOption]," "]];
+               command = Join[command,stanOptionToArgumentList[First[mutableOption]]];
                
                verbose = OptionValue[StanVerbose];
                If[verbose, Print["Running: ", StringRiffle[command, " "]]];
@@ -489,119 +513,6 @@ RunStan[stanFileName_String, stanOption_StanOptions, opts : OptionsPattern[]] :=
                If[verbose, Print[runprocessResult["StandardOutput"]]];
                
                If[runprocessResult["ExitCode"] == 0, GetStanOption[mutableOption,"output.file"], Print[runprocessResult["StandardError"]]; $Failed]               
-        ];
-
-
-(* ::Subchapter:: *)
-(*TODO add Stan Parallel HMC*)
-
-
-(* TODO: pour l'instant rien fait.... s'inspirer de RunStanOptimize etc...*)
-RunStanSample[stanFileName_String,NJobs_/; NumberQ[NJobs] && (NJobs > 0)]:=
-        Module[{id,i,pathExecFileName,mutableOption,bufferMutableOption,shellScript="",finalOutputFileName,finalOutputFileNameID,output},
-
-               (* Initialize with user stanOption  *)
-               mutableOption=Join[immutableStanOptionSample,StanOptionSample[]];
-
-               If[GetStanOptionPosition["id",mutableOption]!={},
-                  Message[RunStanSample::optionNotSupported,"id"];
-                  Return[$Failed];
-               ];
-               
-               (* Generate Executable file name (absolute path) 
-                *)
-               pathExecFileName=generateStanExecFileName[stanFileName];
-               If[pathExecFileName===$Failed,Return[$Failed]];
-
-               (* Generate Data filen ame (absolute path) and add it to stanOption list
-                *)
-               mutableOption=completeStanOptionWithDataFileName[pathExecFileName,mutableOption];
-               If[mutableOption===$Failed,Return[$Failed]];
-
-               (* Generate script header
-                *)
-               If[$OperatingSystem=="Windows",
-
-                  (* OS = Windows 
-                   *)
-                  Message[CmdStan::OSsupport,$OperatingSystem];
-                  Return[$Failed],
-                  
-                  (* OS = Others (Linux) 
-                   *)
-                  shellScript=shellScript<>"\n#!/bin/bash";
-               ];
-
-               (* Generate the list of commands: one command per id
-                *  - process id : "id" stanOption
-                *  - output filename : "output file" stanOption
-                *)
-               For[id=1,id<=NJobs,id++,
-                   (* Create output_ID.csv filename *)
-                   bufferMutableOption=completeStanOptionWithOutputFileName[stanFileName,mutableOption,id];
-
-                   (* Create the ID=id stanOption *)
-                   bufferMutableOption=SetStanOption[{{"id",id}}, bufferMutableOption];
-
-                   (* Form a complete shell comand including the executable *)
-                   If[$OperatingSystem=="Windows",
-
-                      (* OS = Windows 
-                       *)
-                      Message[CmdStan::OSsupport,$OperatingSystem];
-                      Return[$Failed],
-                      
-                      (* OS = Others (Linux) 
-                       *)
-                      shellScript=shellScript<>"\n{ ("<>quoted[pathExecFileName]<>" "<>stanOptionToCommandLineString[bufferMutableOption]<>") } &";
-                   ];
-               ]; (* For id *)
-
-               (* Wait for jobs
-                *)
-               If[$OperatingSystem=="Windows",
-
-                  (* OS = Windows 
-                   *)
-                  Message[CmdStan::OSsupport,$OperatingSystem];
-                  Return[$Failed],
-                  
-                  (* OS = Others (Linux) 
-                   *)
-                  shellScript=shellScript<>"\nwait";
-               ];
-
-               (* Recreate the correct output file name (id=0 and id=1)
-                * id=0 generate the final output file name + bash script filename
-                * id=1 generate ths csv header
-                *)
-               finalOutputFileName=GetStanOption["output.file",completeStanOptionWithOutputFileName[stanFileName,mutableOption,0]];
-
-               If[$OperatingSystem=="Windows",
-
-                  (* OS = Windows 
-                   *)
-                  Message[CmdStan::OSsupport,$OperatingSystem];
-                  Return[$Failed],
-
-                  (* OS = Others (Linux) 
-                   *)
-                  For[id=1,id<=NJobs,id++,
-                      finalOutputFileNameID=GetStanOption["output.file",completeStanOptionWithOutputFileName[stanFileName,mutableOption,id]];  
-                      If[id==1,    
-                         (* Create a unique output file *)
-                         shellScript=shellScript<>"\ngrep lp__ " <> finalOutputFileNameID <> " > " <> finalOutputFileName;
-                      ];
-                      shellScript=shellScript<>"\nsed '/^[#l]/d' " <>  finalOutputFileNameID <> " >> " <> finalOutputFileName;
-                  ];
-                  (* Export the final script, TODO: escape space *)
-                  finalOutputFileNameID=StanRemoveFileNameExt[finalOutputFileName]<>".sh"; (* erase with script file name *)
-                  Export[finalOutputFileNameID,shellScript,"Text"];
-                  (* Execute it! *)
-                  output=Import["!sh "<>finalOutputFileNameID<>" 2>&1","Text"];
-               ];
-               
-               Return[output];
         ];
 
 
@@ -641,31 +552,49 @@ varNameAsString[data_Association]:=
 
 ImportStanResult::usage="ImportStanResult[outputCSV_?StringQ] import csv stan output file and return a StanResult structure.";
 
-ImportStanResult[outputCSV_?StringQ]:= 
-        Module[{data,headerParameter,headerMeta,stringParameter,numericParameter,output},
+(* CmdStan writes "nan", "inf" and "-inf", which Import leaves as strings *)
+specialValue["nan" | "-nan"] := Indeterminate;
+specialValue["inf"] := Infinity;
+specialValue["-inf"] := -Infinity;
+specialValue[x_] := x;
+
+
+commentRowQ[row_List] := StringQ[First[row]] && StringStartsQ[First[row], "#"];
+
+
+ImportStanResult[outputCSV_?StringQ]:=
+        Module[{rows,comments,table,header,draws,variationalQ,variationalMean,columns,output},
                If[!CheckFileNameExtensionQ[outputCSV,"csv"],Return[$Failed]];
                If[!FileExistsQ[outputCSV],Message[CmdStan::stanOutputFileNotFound,outputCSV];Return[$Failed];];
 
-               data=Import[outputCSV];
-               data=GroupBy[data,Head[First[#]]&]; (* split string vs numeric *)
-               stringParameter=data[String];
-               data=KeyDrop[data,String];
-               numericParameter=Transpose[First[data[]]];
-               data=GroupBy[stringParameter,StringTake[First[#],{1}]&]; (* split # vs other (header) *)
-               Assert[Length[Keys[data]]==2]; (* # and other *)
-               stringParameter=data["#"]; (* get all strings beginning by # *)
-               data=First[KeyDrop[data,"#"]];(* get other string = one line which is header *)
-               headerMeta=Select[First[data],(StringTake[#,{-1}]=="_")&];
-               headerParameter=Select[First[data],(StringTake[#,{-1}]!="_")&];
-               output=<||>;
-                     output["filename"]=outputCSV;
-               output["meta"]=Association[Thread[headerMeta->numericParameter[[1;;Length[headerMeta]]]]];
-               output["parameter"]=Association[Thread[headerParameter->numericParameter[[Length[headerMeta]+1;;-1]]]];
-               output["internal"]=<|"pretty_print_parameter"->varNameAsString[output["parameter"]],
-               "pretty_print_meta"->varNameAsString[output["meta"]],
-               "comments"->StringJoin[Riffle[Map[ToString,stringParameter,{2}],"\n"]]|>;
+               rows=DeleteCases[Import[outputCSV,"CSV"],{}|{""}];
+               comments=Select[rows,commentRowQ];
+               (* The first non comment row is the header, all the others are draws *)
+               table=Select[rows,!commentRowQ[#]&];
+               variationalQ=AnyTrue[comments,StringContainsQ[First[#],"method = variational"]&];
+               If[Length[table]<If[variationalQ,3,2]||!SameQ@@(Length/@table),
+                  Message[CmdStan::stanOutputFileInvalid,outputCSV];Return[$Failed]];
+               header=First[table];
+               draws=Map[specialValue,Rest[table],{2}];
 
-                           StanResult[output]
+               (* For variational inference the first row is the mean of the approximation, not a draw *)
+               If[variationalQ,
+                  variationalMean=First[draws];
+                  draws=Rest[draws]];
+
+               columns=Thread[header->Transpose[draws]];
+               output=<||>;
+               output["filename"]=outputCSV;
+               (* Names ending with "__" are reserved by Stan for its own quantities *)
+               output["meta"]=Association[Select[columns,StringEndsQ[First[#],"__"]&]];
+               output["parameter"]=Association[Select[columns,!StringEndsQ[First[#],"__"]&]];
+               output["internal"]=<|"pretty_print_parameter"->varNameAsString[output["parameter"]],
+                                    "pretty_print_meta"->varNameAsString[output["meta"]],
+                                    "comments"->StringRiffle[StringJoin@@@Map[ToString,comments,{2}],"\n"]|>;
+               If[variationalQ,
+                  output["internal"]=Append[output["internal"],"variational_mean"->AssociationThread[header,variationalMean]]];
+
+               StanResult[output]
         ];
 
 

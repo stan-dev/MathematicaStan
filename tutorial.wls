@@ -228,6 +228,6 @@ GetStanResult[Mean,stanResult,"beta.2"]
 GetStanResult[Mean,stanResult,"beta"]
 
 
-Map[#->GetStanResult[stanResult,#]&,StanResultKeys[stanResult]];
-Map[ListLinePlot[Values[#],ImageSize->200,PlotLabel->Keys[#]]&,%];
-GraphicsGrid[Partition[%,3,3,{1,1},Null]]
+samples=Map[#->GetStanResult[stanResult,#]&,StanResultKeys[stanResult]];
+plots=Map[ListLinePlot[Values[#],ImageSize->200,PlotLabel->Keys[#]]&,samples];
+GraphicsGrid[Partition[plots,3,3,{1,1},Null]]
