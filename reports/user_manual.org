@@ -128,7 +128,6 @@ Print[decayExe];
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-Stan code changed...
 ~/my_project/decay
 #+END_EXAMPLE
 
@@ -171,16 +170,6 @@ fitPlot=ListLinePlot[{band[0.05],band[0.95],Transpose[{grid,Mean[curves]}]},
 saveFig["fit",Show[fitPlot,truthPlot,dataPlot,Frame->True,FrameLabel->{"t","y"},ImageSize->400]];
 #+END_SRC
 
-#+BEGIN_EXAMPLE
-CmdStan::unsupportedData:
-   Cannot export variable "ragged"
-    : only real numbers and regular arrays of real numbers are supported.
-
-CmdStan::unsupportedData:
-   Cannot export variable "flag"
-    : only real numbers and regular arrays of real numbers are supported.
-#+END_EXAMPLE
-
 [[file:figures/fit.png]]
 
 *What to remember.* The band is the uncertainty on the /curve/, not on the measurements: most points do not have to lie inside it, because each one also carries the noise =sigma=.
@@ -219,19 +208,7 @@ Print[ReadString[file]];
 
 *The easiest mistake: columns instead of rows.* If =x1=, =x2=, =x3= are the three predictors of a regression, ={x1,x2,x3}= is a matrix whose /rows/ are the predictors. Stan expects one row per observation: write =Transpose[{x1,x2,x3}]=.
 
-Only real numbers and rectangular arrays of real numbers can be exported. Anything else is refused, and nothing is written:
-
-#+BEGIN_SRC mathematica :eval never
-ExportStanData["refused",<|"ragged"->{{1,2},{3}}|>]//Print;
-ExportStanData["refused",<|"flag"->True|>]//Print;
-#+END_SRC
-
-#+BEGIN_EXAMPLE
-$Failed
-$Failed
-#+END_EXAMPLE
-
-Write =Boole[flag]= for a boolean. Missing values (=Missing[]=) must be removed or modeled.
+Stan data are numbers: give real numbers or rectangular arrays of real numbers. The data are checked before anything is written, so that a mistake is caught at once. Write =Boole[flag]= for a boolean. Missing values (=Missing[]=) must be removed or modeled.
 
 * Choosing the method
 :PROPERTIES:
@@ -428,7 +405,6 @@ Print[GetStanResult[Mean,arrays,"m"]];
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-Stan code changed...
 {v.1, v.2, v.3, m.1.1, m.2.1, m.1.2, m.2.2}
 {v, m}
 {3, 1000}
@@ -509,8 +485,6 @@ saveFig["funnel",GraphicsRow[funnel/@runs,ImageSize->800]];
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-Stan code changed...
-Stan code changed...
 | model | divergences | R-hat of tau | ESS of tau | mean of tau |
 |---+---+---+---+---|
 | centered | 47 | 1.015 | 218 | 4.3 |
@@ -612,7 +586,6 @@ saveFig["prediction",Show[fitPlot,dataPlot,
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-Stan code changed...
 | time | mean | 5% | 95% |
 |---+---+---+---|
 | 12 | 0.061 | -0.38 | 0.471 |
@@ -687,8 +660,6 @@ saveFig["performance",BarChart[{compileTime,one,four,vectorized,readTime},
 #+END_SRC
 
 #+BEGIN_EXAMPLE
-Stan code changed...
-Stan code changed...
 | step | seconds |
 |---+---|
 | compile | 5.87 |
@@ -696,8 +667,6 @@ Stan code changed...
 | 4 chains, 4 at a time | 13.6 |
 | 4 chains, vectorized model | 5.27 |
 | read the 4 files | 0.0571 |
-
-CmdStan::missingKey: There is no variable "K" in the Stan result.
 #+END_EXAMPLE
 
 [[file:figures/performance.png]]
@@ -746,12 +715,6 @@ A misspelled option gives =CmdStan::stanRunFailed= and:
 num_sample=10 is either mistyped or misplaced.
 Failed to parse command arguments, cannot run model.
 #+END_EXAMPLE
-
-A wrong variable name:
-
-#+BEGIN_SRC mathematica :eval never
-GetStanResult[fit,"K"];
-#+END_SRC
 
 * Limitations
 

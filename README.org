@@ -192,24 +192,21 @@ A =CmdStan.m= file installed with *File->Install* takes precedence over the pacl
 
 ** First run
 
-The first time the package is imported,
+The first time, you have to tell the package where CmdStan is. Load the package:
 #+BEGIN_SRC mathematica :eval never
 <<CmdStan`
 #+END_SRC
-you will get an error message:
-#+BEGIN_EXAMPLE
-CmdStan::cmdStanDirectoryNotDefined: CmdStan directory does not exist, use SetCmdStanDirectory[dir] to define it. For example: SetCmdStanDirectory["~/GitHub/cmdstan/"]
-#+END_EXAMPLE
-
-This is normal, as we must first define the root directory of the CmdStan shell interface. 
+As long as the directory is not defined, loading the package displays a
+reminder to call =SetCmdStanDirectory=. This is expected on a new
+installation.
 
 With my configuration, this is:
-#+BEGIN_SRC matheematica :eval never
+#+BEGIN_SRC mathematica :eval never
 SetCmdStanDirectory["~/ExternalSoftware/cmdstan-2.35.0"]
 #+END_SRC
 
 For Windows users, this is probably something like:
-#+BEGIN_SRC matheematica :eval never
+#+BEGIN_SRC mathematica :eval never
 SetCmdStanDirectory["C:\\Users\\USER_NAME\\Documents\\R\\cmdstan-?.??.?"]
 #+END_SRC
 
@@ -1110,15 +1107,19 @@ The columns of the summary depend on the CmdStan version.
 
 * Other methods
 
-=PathfinderDefaultOptions=, =LaplaceDefaultOptions= and =GenerateQuantitiesDefaultOptions= select the other methods of CmdStan. With the model of the first tutorial:
+=PathfinderDefaultOptions=, =LaplaceDefaultOptions= and =GenerateQuantitiesDefaultOptions= select the other methods of CmdStan. With the model of the first tutorial, whose data file is still in the working directory:
 
 #+BEGIN_SRC mathematica :eval never
+(* the second tutorial has redefined stanExeFile: get the first model back *)
+firstExeFile = CompileStanCode["linear_regression.stan", StanVerbose -> False];
+run[options_] := RunStan[firstExeFile, SetStanOption[options, "random.seed", 2024], StanVerbose -> False];
+
 (* Pathfinder, a variational method *)
-pathfinder = ImportStanResult[RunStan[stanExeFile, PathfinderDefaultOptions]];
+pathfinder = ImportStanResult[run[PathfinderDefaultOptions]]
 
 (* Laplace approximation around the mode, which must be computed with the "jacobian" option *)
-mode = RunStan[stanExeFile, SetStanOption[OptimizeDefaultOptions, "method.jacobian", True]];
-laplace = ImportStanResult[RunStan[stanExeFile, SetStanOption[LaplaceDefaultOptions, "method.mode", mode]]];
+mode = run[SetStanOption[OptimizeDefaultOptions, "method.jacobian", True]];
+laplace = ImportStanResult[run[SetStanOption[LaplaceDefaultOptions, "method.mode", mode]]]
 #+END_SRC
 
 =GenerateQuantitiesDefaultOptions= evaluates the =generated quantities= block of a model for the draws of a sampling run, given by the ="method.fitted_params"= option.
